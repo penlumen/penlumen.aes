@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math/big"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/penlumen/penlumen.ams/internal/auth"
@@ -346,6 +347,53 @@ func (s *Server) setPassword(w http.ResponseWriter, r *http.Request, user *auth.
 	slog.Info("password set", "person", p.UUID, "by", user.Sub)
 	f.HasLogin = true
 	s.renderPerson(w, r, http.StatusOK, f, nil, secret)
+}
+
+// setPins gives the students picked on the People page the same PIN.
+func (s *Server) setPins(w http.ResponseWriter, r *http.Request, user *auth.User) {
+	ctx := r.Context()
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "That form couldn't be read.")
+		return
+	}
+	backTo := "/people?tab=students"
+	if c := r.PostFormValue("class"); c != "" {
+		backTo += "&class=" + url.QueryEscape(c)
+	}
+	pin := strings.TrimSpace(r.PostFormValue("pin"))
+	if !pinPattern.MatchString(pin) {
+		back(w, r, backTo, "A PIN is 4 to 8 digits. No PINs were changed.")
+		return
+	}
+	picked := r.PostForm["student"]
+	if len(picked) == 0 || len(picked) > 1000 {
+		back(w, r, backTo, "Pick between 1 and 1000 students.")
+		return
+	}
+	// One hash for them all: it's the same PIN, and hashing each would be slow.
+	hash, err := hashSecret(pin)
+	if err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	set := 0
+	for _, id := range picked {
+		p, err := s.store.Person(ctx, id)
+		if err != nil || !p.IsStudent() {
+			continue
+		}
+		if err := s.store.SetPassword(ctx, p.UUID, hash); err != nil {
+			s.failErr(w, r, err)
+			return
+		}
+		set++
+	}
+	slog.Info("pins set", "students", set, "by", user.Sub)
+	noun := "students"
+	if set == 1 {
+		noun = "student"
+	}
+	back(w, r, backTo, fmt.Sprintf("PIN set for %d %s.", set, noun))
 }
 
 func (s *Server) removePerson(w http.ResponseWriter, r *http.Request, user *auth.User) {

@@ -8,7 +8,7 @@
     <section class="card flex flex-col gap-4 p-6" aria-labelledby="address-title">
       <h2 id="address-title" class="font-semibold">Address and time</h2>
       <div class="grid items-end gap-4 sm:grid-cols-[8rem_1fr]">
-        <label class="field">Port
+        <label class="field">Port <span class="hint">Expose port</span>
           <input class="input" name="port" value="{{index .F "port"}}" inputmode="numeric" {{if .Locked.port}}readonly{{end}}>
           {{template "err" index .Errors "port"}}
         </label>
@@ -43,7 +43,7 @@
         {{template "err" index .Errors "api"}}
       </label>
       <div class="grid gap-4 sm:grid-cols-2">
-        <label class="field">Client ID
+        <label class="field">Client ID {{if .Connected}}<span class="hint">Leave empty to remove it.</span>{{end}}
           <input class="input" name="client_id" value="{{index .F "client_id"}}" autocomplete="off" spellcheck="false">
           {{template "err" index .Errors "client_id"}}
         </label>

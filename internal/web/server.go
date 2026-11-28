@@ -155,6 +155,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /people/{id}", s.admin(s.personForm))
 	mux.HandleFunc("POST /people/{id}", s.admin(s.savePerson))
 	mux.HandleFunc("POST /people/{id}/password", s.admin(s.setPassword))
+	mux.HandleFunc("POST /people/pins", s.admin(s.setPins))
 	mux.HandleFunc("POST /people/{id}/delete", s.admin(s.removePerson))
 	mux.HandleFunc("POST /classes", s.admin(s.saveClass))
 	mux.HandleFunc("POST /classes/{id}/delete", s.admin(s.removeClass))

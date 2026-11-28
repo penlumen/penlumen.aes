@@ -134,6 +134,17 @@ func TestStandaloneSchool(t *testing.T) {
 	code, _, _ = newBrowser(t, srv.URL).do("POST", "/login", url.Values{"as": {"staff"}, "name": {"hs/001"}, "password": {pin}})
 	expect(t, "student as staff", code, 401)
 
+	// The same PIN for students picked on the People page.
+	_, page, _ = head.do("GET", "/people?tab=students", nil)
+	pickedID := regexp.MustCompile(`name="student" value="([0-9a-f-]{36})"`).FindStringSubmatch(page)[1]
+	_, _, loc = head.do("POST", "/people/pins", url.Values{"student": {pickedID}, "pin": {"12"}})
+	mustContain(t, "short bulk PIN", loc, "4+to+8+digits")
+	_, _, loc = head.do("POST", "/people/pins", url.Values{"student": {pickedID}, "pin": {"5678"}})
+	mustContain(t, "bulk PIN", loc, "PIN+set+for+1+student")
+	code, _, _ = newBrowser(t, srv.URL).do("POST", "/login", url.Values{"as": {"student"}, "name": {"HS/001"}, "password": {"5678"}})
+	expect(t, "sign in with the bulk PIN", code, 303)
+	pin = "5678"
+
 	// The teacher builds an assessment from AMS's own class and term.
 	teach := newBrowser(t, srv.URL)
 	code, _, _ = teach.do("POST", "/login", url.Values{"as": {"staff"}, "name": {"TEACH@hilltop.test"}, "password": {"teach-pass-1"}, "return_to": {"/"}})

@@ -36,15 +36,29 @@
     </form>
     {{end}}
     {{if .People}}
+    {{$students := eq .Tab "students"}}
+    {{if $students}}
+    <!-- Students picked below get the same PIN. -->
+    <form id="bulk-pin" class="hidden flex-wrap items-center gap-2 rounded-[10px] border border-line bg-soft px-4 py-2.5 text-sm" method="post" action="/people/pins" data-bulk-pin>
+      <input type="hidden" name="class" value="{{.ClassFilter}}">
+      <span class="font-medium"><span data-picked>0</span> selected</span>
+      <label class="sr-only" for="bulk-pin-value">PIN for the selected students</label>
+      <input class="input h-8 w-36 tracking-widest" id="bulk-pin-value" name="pin" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" placeholder="4 to 8 digits" autocomplete="off" required>
+      <button class="btn btn-primary btn-sm" type="submit">Set PIN</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-clear>Clear</button>
+      <span class="text-xs text-muted">Every selected student gets this PIN; their old PINs stop working.</span>
+    </form>
+    {{end}}
     <section class="card overflow-hidden" aria-label="{{title .Tab}}">
       <div class="overflow-x-auto">
         <table class="w-full min-w-[640px] text-sm">
           <thead class="border-b border-line bg-soft text-left text-xs text-muted">
-            <tr class="[&>th]:px-4 [&>th]:py-2.5 [&>th]:font-medium"><th>Name</th><th>{{if eq .Tab "students"}}Class{{else}}Role{{end}}</th><th>From</th><th>Can sign in here</th><th><span class="sr-only">Actions</span></th></tr>
+            <tr class="[&>th]:px-4 [&>th]:py-2.5 [&>th]:font-medium">{{if $students}}<th class="w-10"><input class="size-4 accent-primary align-middle" type="checkbox" aria-label="Select all students shown" data-pick-all></th>{{end}}<th>Name</th><th>{{if eq .Tab "students"}}Class{{else}}Role{{end}}</th><th>From</th><th>Can sign in here</th><th><span class="sr-only">Actions</span></th></tr>
           </thead>
           <tbody class="divide-y divide-line [&_td]:px-4 [&_td]:py-3">
             {{range .People}}
             <tr class="hover:bg-soft {{if not .Active}}text-muted{{end}}">
+              {{if $students}}<td><input class="size-4 accent-primary align-middle" type="checkbox" name="student" value="{{.UUID}}" form="bulk-pin" aria-label="Select {{.Name}}" data-pick></td>{{end}}
               <td><a class="font-medium text-fg no-underline hover:text-primary" href="/people/{{.UUID}}">{{.Name}}</a>
                 <div class="text-xs text-muted">{{if .IsStudent}}{{upper .RegNumber}}{{else}}{{.Email}}{{end}}</div></td>
               <td>{{if .IsStudent}}{{or .Class "No class"}}{{else if eq .Role "admin"}}Administrator{{else if eq .Position "administrative"}}Administrative staff{{else}}Teacher{{end}}</td>
@@ -57,6 +71,34 @@
         </table>
       </div>
     </section>
+    {{if $students}}
+    <script>
+      // Shows the PIN bar while students are picked, and "select all".
+      (function () {
+        var bar = document.querySelector("[data-bulk-pin]");
+        var all = document.querySelector("[data-pick-all]");
+        var boxes = Array.prototype.slice.call(document.querySelectorAll("[data-pick]"));
+        function update() {
+          var n = boxes.filter(function (b) { return b.checked; }).length;
+          bar.querySelector("[data-picked]").textContent = n;
+          bar.classList.toggle("hidden", n === 0);
+          bar.classList.toggle("flex", n > 0);
+          all.checked = n > 0 && n === boxes.length;
+          all.indeterminate = n > 0 && n < boxes.length;
+        }
+        boxes.forEach(function (b) { b.addEventListener("change", update); });
+        all.addEventListener("change", function () {
+          boxes.forEach(function (b) { b.checked = all.checked; });
+          update();
+        });
+        bar.querySelector("[data-clear]").addEventListener("click", function () {
+          boxes.forEach(function (b) { b.checked = false; });
+          update();
+        });
+        update();
+      })();
+    </script>
+    {{end}}
     {{else}}
     {{template "empty" (printf "No %s yet." .Tab)}}
     {{end}}
