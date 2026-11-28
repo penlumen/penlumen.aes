@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +36,9 @@ type User struct {
 	RegNumber   string   `json:"reg_number,omitempty"`
 	// Class is a student's class; nil for staff.
 	Class *ClassRef `json:"class,omitempty"`
+	// SID identifies this sign-in; a newer sign-in for the same person
+	// replaces it (one session at a time).
+	SID string `json:"sid,omitempty"`
 }
 
 type ClassRef struct {
@@ -53,6 +57,9 @@ type Auth struct {
 	// OnSignIn runs after a sign-in through Penlumen School, before the
 	// session starts: AMS records the person, and can refuse them.
 	OnSignIn func(ctx context.Context, user *User) error
+	// OnSession records each new session (person and SID), ending any
+	// earlier one.
+	OnSession func(ctx context.Context, person, sid string) error
 
 	mu       sync.Mutex
 	provider *oidc.Provider
@@ -63,7 +70,19 @@ func (a *Auth) PortalEnabled() bool { return a.issuer != "" && a.clientID != "" 
 
 // SignIn starts a session for someone who signed in with an AMS password
 // or PIN.
-func (a *Auth) SignIn(w http.ResponseWriter, user User) error {
+func (a *Auth) SignIn(ctx context.Context, w http.ResponseWriter, user User) error {
+	return a.startSession(ctx, w, user)
+}
+
+// startSession gives the sign-in its own ID, records it as the person's only
+// session, and sets the cookie.
+func (a *Auth) startSession(ctx context.Context, w http.ResponseWriter, user User) error {
+	user.SID = randomString()
+	if a.OnSession != nil {
+		if err := a.OnSession(ctx, user.Sub, user.SID); err != nil {
+			return err
+		}
+	}
 	return a.sessions.Set(w, SessionCookie, user, sessionTTL)
 }
 
@@ -103,6 +122,26 @@ type pendingLogin struct {
 	Nonce    string `json:"nonce"`
 	Verifier string `json:"verifier"`
 	ReturnTo string `json:"return_to"`
+	// Redirect is where Penlumen School sends the person back.
+	Redirect string `json:"redirect"`
+}
+
+// redirectFor is the sign-in callback on the address this request used, so
+// people who open Exams by the school server's network address
+// (http://192.168.0.10:8080) come back there, not to localhost. Penlumen
+// School only sends people to addresses registered for the app, so an
+// unregistered one fails there with a clear message. Behind a proxy the
+// configured address is kept.
+func (a *Auth) redirectFor(r *http.Request) string {
+	u, err := url.Parse(a.redirectURL)
+	if err != nil || r.Host == "" || r.Header.Get("X-Forwarded-Host") != "" || strings.EqualFold(u.Host, r.Host) {
+		return a.redirectURL
+	}
+	u.Host = r.Host
+	if r.TLS == nil {
+		u.Scheme = "http"
+	}
+	return u.String()
 }
 
 // Login sends the person to Penlumen School to sign in.
@@ -118,7 +157,9 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		Nonce:    randomString(),
 		Verifier: oauth2.GenerateVerifier(),
 		ReturnTo: safeReturn(r.URL.Query().Get("return_to")),
+		Redirect: a.redirectFor(r),
 	}
+	conf.RedirectURL = p.Redirect
 	if err := a.sessions.Set(w, loginCookie, p, 10*time.Minute); err != nil {
 		http.Error(w, "Couldn't start signing in", http.StatusInternalServerError)
 		return
@@ -150,6 +191,9 @@ func (a *Auth) Callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Penlumen School can't be reached right now.", http.StatusBadGateway)
 		return
 	}
+	if p.Redirect != "" {
+		conf.RedirectURL = p.Redirect
+	}
 	token, err := conf.Exchange(r.Context(), r.URL.Query().Get("code"), oauth2.VerifierOption(p.Verifier))
 	if err != nil {
 		slog.Warn("sign-in: code exchange failed", "error", err)
@@ -179,7 +223,7 @@ func (a *Auth) Callback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := a.sessions.Set(w, SessionCookie, user, sessionTTL); err != nil {
+	if err := a.startSession(r.Context(), w, user); err != nil {
 		http.Error(w, "Couldn't keep you signed in", http.StatusInternalServerError)
 		return
 	}

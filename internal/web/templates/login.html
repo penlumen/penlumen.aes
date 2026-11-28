@@ -14,6 +14,11 @@
     </div>
 
     {{template "error-box" $l.Error}}
+    {{if and $l.Elsewhere (not $l.Error)}}
+    <div class="rounded-[10px] bg-warn-bg px-4 py-3 text-sm text-warn" role="status">
+      Your account signed in on another computer or browser, so you were signed out here. Only one sign-in at a time is allowed.
+    </div>
+    {{end}}
     <form class="flex flex-col gap-4" method="post" action="/login">
       <input type="hidden" name="as" value="{{if $l.Student}}student{{else}}staff{{end}}">
       <input type="hidden" name="return_to" value="{{$l.ReturnTo}}">

@@ -18,6 +18,7 @@ const sebKey = "4f8c2a91d03b7e65a1c9f2e48b07d3a6c5e19f80b2d4a7c63e9f1b05d8a2c47e
 func (h *harness) jsonAs(user *auth.User, path, body string, header ...string) int {
 	h.t.Helper()
 	req, _ := http.NewRequest(http.MethodPost, h.srv.URL+path, strings.NewReader(body))
+	req.Host = "app.test"
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	for i := 0; i+1 < len(header); i += 2 {

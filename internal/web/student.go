@@ -86,7 +86,7 @@ func (s *Server) loadForStudent(w http.ResponseWriter, r *http.Request, user *au
 // Browser, or it comes from SEB. Otherwise it answers: a page telling the
 // student to open the exam in SEB, or an error for the exam screen's saves.
 func (s *Server) sebOK(w http.ResponseWriter, r *http.Request, a store.Assessment) bool {
-	if !a.Settings.RequireSEB || seb.Check(r, s.origin+r.URL.RequestURI(), a.Settings.SEBConfigKeys) {
+	if !a.Settings.RequireSEB || seb.Check(r, s.originFor(r)+r.URL.RequestURI(), a.Settings.SEBConfigKeys) {
 		return true
 	}
 	if strings.Contains(r.Header.Get("Accept"), "application/json") {
@@ -97,7 +97,7 @@ func (s *Server) sebOK(w http.ResponseWriter, r *http.Request, a store.Assessmen
 		"A": a,
 		// html/template blocks link schemes it doesn't know (seb://); this one
 		// is built here from the app's own address, so it's safe.
-		"LaunchURL":   template.URL(seb.LaunchURL(s.origin + "/seb/" + a.ID + ".seb")),
+		"LaunchURL":   template.URL(seb.LaunchURL(s.originFor(r) + "/seb/" + a.ID + ".seb")),
 		"DownloadURL": seb.DownloadURL,
 	})
 	return false
@@ -115,7 +115,8 @@ func (s *Server) sebConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/seb")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+slug(a.Subject+" "+a.Title)+`.seb"`)
-	w.Write(seb.Config(s.origin+"/take/"+a.ID, s.origin+"/seb/quit", a.Settings.Proctoring))
+	origin := s.originFor(r)
+	w.Write(seb.Config(origin+"/take/"+a.ID, origin+"/seb/quit", a.Settings.Proctoring))
 }
 
 // sebQuit is where SEB is sent to close once the student has finished.

@@ -209,6 +209,7 @@ func (h *harness) do(user *auth.User, method, path string, form url.Values, head
 		body = strings.NewReader(form.Encode())
 	}
 	req, _ := http.NewRequest(method, h.srv.URL+path, body)
+	req.Host = "app.test" // as a browser at the configured address (BaseURL) sends it
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
@@ -237,6 +238,7 @@ func (h *harness) do(user *auth.User, method, path string, form url.Values, head
 func (h *harness) json(user *auth.User, path, body string) int {
 	h.t.Helper()
 	req, _ := http.NewRequest(http.MethodPost, h.srv.URL+path, strings.NewReader(body))
+	req.Host = "app.test"
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	rec := httptest.NewRecorder()

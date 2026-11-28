@@ -536,6 +536,25 @@ func (s *Store) Setting(ctx context.Context, key string, out any) error {
 	return json.Unmarshal([]byte(v), out)
 }
 
+// StartSession makes sid the person's only session: any earlier one stops
+// working (see SessionID).
+func (s *Store) StartSession(ctx context.Context, person, sid string) error {
+	_, err := s.c().exec(ctx, `INSERT INTO sessions (person_uuid, session_id) VALUES ($1, $2)
+		ON CONFLICT (person_uuid) DO UPDATE SET session_id = excluded.session_id, signed_in_at = excluded.signed_in_at`, person, sid)
+	return err
+}
+
+// SessionID is the person's current session, or "" if they haven't signed
+// in since sessions were recorded.
+func (s *Store) SessionID(ctx context.Context, person string) (string, error) {
+	var sid string
+	err := s.c().row(ctx, `SELECT session_id FROM sessions WHERE person_uuid = $1`, person).Scan(&sid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return sid, err
+}
+
 func (s *Store) SetSetting(ctx context.Context, key string, value any) error {
 	b, err := json.Marshal(value)
 	if err != nil {

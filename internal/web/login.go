@@ -39,17 +39,31 @@ var pinPattern = regexp.MustCompile(`^[0-9]{4,8}$`)
 
 // currentUser is the signed-in person, as long as they can still sign in
 // (an administrator may have removed them, or Penlumen School deactivated
-// them, since the session started).
+// them, since the session started) and haven't signed in again elsewhere.
 func (s *Server) currentUser(r *http.Request) *auth.User {
 	u := s.auth.CurrentUser(r)
 	if u == nil {
 		return nil
 	}
 	p, err := s.store.Person(r.Context(), u.Sub)
-	if err != nil || !p.Active() {
+	if err != nil || !p.Active() || s.replaced(r, u) {
 		return nil
 	}
 	return u
+}
+
+// replaced is true when the person has signed in again since this session
+// started (on another computer or browser): only the newest one works.
+func (s *Server) replaced(r *http.Request, u *auth.User) bool {
+	sid, err := s.store.SessionID(r.Context(), u.Sub)
+	return err == nil && sid != "" && sid != u.SID
+}
+
+// signedInElsewhere is true when this browser's session ended because the
+// same account signed in somewhere else.
+func (s *Server) signedInElsewhere(r *http.Request) bool {
+	u := s.auth.CurrentUser(r)
+	return u != nil && s.replaced(r, u)
 }
 
 // userFor is the session for a person.
@@ -105,12 +119,14 @@ func (s *Server) recordPortalSignIn(ctx context.Context, u *auth.User) error {
 }
 
 type loginData struct {
-	Student  bool
-	Name     string
-	ReturnTo string
-	Error    string
-	Portal   bool
-	Setup    bool
+	// Elsewhere: this browser was signed out by a sign-in somewhere else.
+	Elsewhere bool
+	Student   bool
+	Name      string
+	ReturnTo  string
+	Error     string
+	Portal    bool
+	Setup     bool
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
@@ -123,6 +139,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderLogin(w, r, http.StatusOK, loginData{
+		Elsewhere: r.URL.Query().Get("ended") == "elsewhere" || s.signedInElsewhere(r),
 		// Students by default (most people signing in are sitting an exam).
 		Student:  r.URL.Query().Get("as") != "staff",
 		ReturnTo: auth.SafeReturn(r.URL.Query().Get("return_to")),
@@ -170,7 +187,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logins.reset(key)
-	if err := s.auth.SignIn(w, user); err != nil {
+	if err := s.auth.SignIn(r.Context(), w, user); err != nil {
 		s.failErr(w, r, err)
 		return
 	}
@@ -268,7 +285,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := s.userFor(ctx, p)
 	if err == nil {
-		err = s.auth.SignIn(w, user)
+		err = s.auth.SignIn(ctx, w, user)
 	}
 	if err != nil {
 		s.failErr(w, r, err)

@@ -141,8 +141,20 @@ func TestStandaloneSchool(t *testing.T) {
 	mustContain(t, "short bulk PIN", loc, "4+to+8+digits")
 	_, _, loc = head.do("POST", "/people/pins", url.Values{"student": {pickedID}, "pin": {"5678"}})
 	mustContain(t, "bulk PIN", loc, "PIN+set+for+1+student")
-	code, _, _ = newBrowser(t, srv.URL).do("POST", "/login", url.Values{"as": {"student"}, "name": {"HS/001"}, "password": {"5678"}})
+	code, _, _ = bola.do("POST", "/login", url.Values{"as": {"student"}, "name": {"HS/001"}, "password": {"5678"}})
 	expect(t, "sign in with the bulk PIN", code, 303)
+
+	// One sign-in at a time: signing in on another computer signs this one out.
+	other := newBrowser(t, srv.URL)
+	code, _, _ = other.do("POST", "/login", url.Values{"as": {"student"}, "name": {"HS/001"}, "password": {"5678"}})
+	expect(t, "sign in elsewhere", code, 303)
+	_, _, loc = bola.do("GET", "/", nil)
+	_, page, _ = bola.do("GET", loc, nil)
+	mustContain(t, "signed out here", page, "Your account signed in on another computer or browser")
+	code, _, _ = other.do("GET", "/", nil)
+	expect(t, "newest sign-in still works", code, 200)
+	code, _, _ = bola.do("POST", "/login", url.Values{"as": {"student"}, "name": {"HS/001"}, "password": {"5678"}})
+	expect(t, "sign back in here", code, 303)
 	pin = "5678"
 
 	// The teacher builds an assessment from AMS's own class and term.

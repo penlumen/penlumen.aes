@@ -91,6 +91,7 @@ func New(o Options) *Server {
 	})
 	if s.auth != nil {
 		s.auth.OnSignIn = s.recordPortalSignIn
+		s.auth.OnSession = s.store.StartSession
 	}
 	if s.loc == nil {
 		s.loc = time.UTC
@@ -270,7 +271,14 @@ func (s *Server) requireUser(staffPage bool, allowed func(*auth.User) bool, h ha
 				if staffPage {
 					as = "as=staff&"
 				}
+				if s.signedInElsewhere(r) {
+					as += "ended=elsewhere&"
+				}
 				http.Redirect(w, r, "/login?"+as+"return_to="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+				return
+			}
+			if s.signedInElsewhere(r) {
+				s.fail(w, r, http.StatusUnauthorized, "Your account signed in on another computer, so you've been signed out here. Only one sign-in at a time is allowed.")
 				return
 			}
 			s.fail(w, r, http.StatusUnauthorized, "You've been signed out. Sign in again and retry.")
@@ -290,13 +298,39 @@ func (s *Server) requireUser(staffPage bool, allowed func(*auth.User) bool, h ha
 func (s *Server) sameOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			if o := r.Header.Get("Origin"); o != "" && o != s.origin {
+			if o := r.Header.Get("Origin"); o != "" && o != s.origin && !sameHost(o, r) {
 				http.Error(w, "Cross-site request refused", http.StatusForbidden)
 				return
 			}
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// sameHost is true when a request's Origin is the address it was sent to:
+// Exams opened by another address than AMS_BASE_URL, such as the school
+// server's network address (http://192.168.0.10:8080) or localhost.
+func sameHost(origin string, r *http.Request) bool {
+	u, err := url.Parse(origin)
+	return err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host)
+}
+
+// originFor is the address this request reached Exams at: the configured
+// one, or the one the browser used when it isn't behind a proxy (e.g. the
+// school server's network address).
+func (s *Server) originFor(r *http.Request) string {
+	if r.Host == "" || r.Header.Get("X-Forwarded-Host") != "" {
+		return s.origin
+	}
+	u, err := url.Parse(s.origin)
+	if err != nil || strings.EqualFold(u.Host, r.Host) {
+		return s.origin
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
 }
 
 // ---------- Rendering ----------

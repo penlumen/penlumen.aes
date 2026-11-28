@@ -171,13 +171,7 @@
     >
     {{with .User}}
     <div class="flex items-center gap-1">
-      {{with $.PortalURL}}<a
-        class="btn btn-ghost btn-sm"
-        href="{{.}}/student/dashboard"
-        >{{template "i-home"}}<span class="hidden sm:inline"
-          >Student portal</span
-        ></a
-      >{{end}}
+      {{/* No link out to the school portal: students mustn't leave mid-exam. */}}
       <form method="post" action="/logout">
         <button class="btn btn-ghost btn-sm" type="submit">
           {{template "i-logout"}}Sign out
