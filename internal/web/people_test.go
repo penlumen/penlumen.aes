@@ -70,7 +70,7 @@ func TestStandaloneSchool(t *testing.T) {
 		t.Fatal(err)
 	}
 	if pool.Dialect == db.Postgres {
-		for _, q := range []string{`TRUNCATE assessments CASCADE`, `TRUNCATE users`, `TRUNCATE students`, `TRUNCATE classes`, `TRUNCATE terms`, `TRUNCATE settings`} {
+		for _, q := range []string{`TRUNCATE assessments CASCADE`, `TRUNCATE users`, `TRUNCATE students`, `TRUNCATE classes`, `TRUNCATE terms`, `TRUNCATE settings`, `TRUNCATE sessions`} {
 			if _, err := pool.ExecContext(ctx, q); err != nil {
 				t.Fatal(err)
 			}

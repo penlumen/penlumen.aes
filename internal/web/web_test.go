@@ -164,8 +164,12 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	if pool.Dialect == db.Postgres {
-		if _, err := pool.ExecContext(ctx, `TRUNCATE assessments CASCADE`); err != nil {
-			t.Fatal(err)
+		// Tests share the database: start without earlier tests' assessments
+		// or sign-ins (a recorded sign-in would sign out the test's users).
+		for _, q := range []string{`TRUNCATE assessments CASCADE`, `TRUNCATE sessions`} {
+			if _, err := pool.ExecContext(ctx, q); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 
