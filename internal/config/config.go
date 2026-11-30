@@ -128,6 +128,9 @@ func Load() (Config, error) {
 		return cfg, errors.New("SESSION_SECRET must be at least 32 characters")
 	}
 	// Penlumen School is optional: without it AMS runs on its own.
+	if cfg.ClientID != "" && !strings.HasPrefix(cfg.SMSIssuer, "https://") && !strings.HasPrefix(cfg.SMSIssuer, "http://") {
+		return cfg, fmt.Errorf("SMS_ISSUER must start with https:// (or http:// on the school network), e.g. https://api.yourschool.com/api/v1/oidc; it is %q", cfg.SMSIssuer)
+	}
 	if (cfg.ClientID == "") != (cfg.ClientSecret == "") {
 		return cfg, errors.New("set both SMS_CLIENT_ID and SMS_CLIENT_SECRET to connect Penlumen School, or neither to run AMS on its own")
 	}
