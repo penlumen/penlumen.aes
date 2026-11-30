@@ -25,6 +25,10 @@ const FileName = ".env"
 type Config struct {
 	// Addr is where the server listens, e.g. ":8080".
 	Addr string
+	// HTTPSAddr is where Exams also serves https:// with its own certificate
+	// (":8443" by default), so students on other computers can share their
+	// camera, microphone and screen. Empty: no https://.
+	HTTPSAddr string
 	// BaseURL is the address people open the app at, without a trailing slash.
 	BaseURL string
 	// DatabaseURL is the app's own database: a SQLite file (sqlite:penlumen_ams.db,
@@ -69,7 +73,7 @@ func (c Config) Connected() bool { return c.ClientID != "" }
 
 // Keys are the settings AMS reads.
 var Keys = []string{
-	"AMS_ADDR", "AMS_BASE_URL", "AMS_TIMEZONE", "SESSION_SECRET", "DATABASE_URL",
+	"AMS_ADDR", "AMS_HTTPS_ADDR", "AMS_BASE_URL", "AMS_TIMEZONE", "SESSION_SECRET", "DATABASE_URL",
 	"SMS_ISSUER", "SMS_CLIENT_ID", "SMS_CLIENT_SECRET", "SMS_WEBHOOK_SECRET", "SMS_PORTAL_URL",
 }
 
@@ -106,6 +110,7 @@ func Load() (Config, error) {
 	}
 	cfg := Config{
 		Addr:            get("AMS_ADDR", ":8080"),
+		HTTPSAddr:       get("AMS_HTTPS_ADDR", ":8443"),
 		BaseURL:         strings.TrimRight(get("AMS_BASE_URL", "http://localhost:8080"), "/"),
 		DatabaseURL:     get("DATABASE_URL", db.DefaultURL),
 		SessionSecret:   get("SESSION_SECRET", ""),
@@ -120,6 +125,9 @@ func Load() (Config, error) {
 		FromEnvironment: fromEnv,
 	}
 	cfg.DatabaseURL = besideSettings(cfg.DatabaseURL, filepath.Dir(file))
+	if strings.EqualFold(cfg.HTTPSAddr, "off") {
+		cfg.HTTPSAddr = ""
+	}
 
 	if cfg.SessionSecret == "" {
 		return cfg, fmt.Errorf("missing setting: SESSION_SECRET (in %s)", file)
@@ -217,6 +225,9 @@ func create(path string) error {
 # editing this file by hand.
 
 AMS_ADDR=:8080
+# https:// for students on other computers (camera and screen sharing need
+# it). "off" turns it off.
+AMS_HTTPS_ADDR=:8443
 AMS_BASE_URL=http://localhost:8080
 AMS_TIMEZONE=Africa/Lagos
 

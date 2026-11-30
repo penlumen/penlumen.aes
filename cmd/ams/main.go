@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -26,6 +28,7 @@ import (
 	"github.com/penlumen/penlumen.ams/internal/schoolsync"
 	"github.com/penlumen/penlumen.ams/internal/sms"
 	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.ams/internal/tlscert"
 	"github.com/penlumen/penlumen.ams/internal/web"
 )
 
@@ -99,8 +102,27 @@ func run(ctx context.Context, first bool) error {
 	}
 	signIn := auth.New(issuer, cfg.ClientID, cfg.ClientSecret, cfg.BaseURL+"/auth/callback", sessions)
 
+	// https:// with Exams' own certificate, for students on other computers
+	// (browsers only allow camera, microphone and screen sharing over https://).
+	var certs *tlscert.Files
+	httpsPort := ""
+	if cfg.HTTPSAddr != "" {
+		if f, err := tlscert.Ensure(filepath.Dir(cfg.File)); err != nil {
+			slog.Warn("https is off: couldn't make Exams' certificate", "error", err)
+		} else {
+			certs = &f
+			_, httpsPort, _ = net.SplitHostPort(cfg.HTTPSAddr)
+		}
+	}
+	var caPEM []byte
+	if certs != nil {
+		caPEM = certs.CAPEM
+	}
+
 	restart := make(chan struct{}, 1)
 	app := web.New(web.Options{
+		CACertPEM:     caPEM,
+		HTTPSPort:     httpsPort,
 		DB:            database,
 		Auth:          signIn,
 		School:        school,
@@ -123,23 +145,42 @@ func run(ctx context.Context, first bool) error {
 	// days after an exam closes.
 	app.StartCleanup(ctx)
 
-	srv := &http.Server{
-		Handler:           app.Routes(),
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       2 * time.Minute,
+	routes := app.Routes()
+	newServer := func(h http.Handler) *http.Server {
+		return &http.Server{
+			Handler:           h,
+			ReadHeaderTimeout: 10 * time.Second,
+			// Scanned scripts (written exams) can take a while to upload.
+			ReadTimeout:  2 * time.Minute,
+			WriteTimeout: 2 * time.Minute,
+			IdleTimeout:  2 * time.Minute,
+		}
 	}
+	srv := newServer(app.ToHTTPS(routes))
 	listener, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
 		return fmt.Errorf("can't listen on %s (is Exams already running, or is another program using that port? Change AMS_ADDR in %s): %w", cfg.Addr, cfg.File, err)
 	}
 
-	errs := make(chan error, 1)
+	errs := make(chan error, 2)
 	go func() { errs <- srv.Serve(listener) }()
 	slog.Info("ams listening", "addr", cfg.Addr, "url", cfg.BaseURL)
+
+	var tlsSrv *http.Server
+	if certs != nil {
+		tlsListener, err := net.Listen("tcp", cfg.HTTPSAddr)
+		if err != nil {
+			slog.Warn("https is off: can't listen", "addr", cfg.HTTPSAddr, "error", err)
+			certs, httpsPort = nil, ""
+		} else {
+			tlsSrv = newServer(routes)
+			tlsSrv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{certs.Certificate}, MinVersion: tls.VersionTLS12}
+			go func() { errs <- tlsSrv.Serve(tls.NewListener(tlsListener, tlsSrv.TLSConfig)) }()
+			slog.Info("ams https listening", "addr", cfg.HTTPSAddr, "names", certs.Names)
+		}
+	}
 	local := localURL(cfg.Addr)
-	banner(cfg, local)
+	banner(cfg, local, httpsPort)
 	if first && ownConsole() && os.Getenv("AMS_OPEN_BROWSER") != "0" {
 		openBrowser(local)
 	}
@@ -147,6 +188,9 @@ func run(ctx context.Context, first bool) error {
 	shutdown := func() error {
 		stopCtx, stopCancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer stopCancel()
+		if tlsSrv != nil {
+			_ = tlsSrv.Shutdown(stopCtx)
+		}
 		return srv.Shutdown(stopCtx)
 	}
 	select {
@@ -178,11 +222,17 @@ func localURL(addr string) string {
 	return "http://localhost:" + port
 }
 
-func banner(cfg config.Config, local string) {
+func banner(cfg config.Config, local, httpsPort string) {
 	var b strings.Builder
 	b.WriteString("\n  Exams is running.\n\n")
 	fmt.Fprintf(&b, "  Open %s in your browser.\n", local)
-	if cfg.BaseURL != local {
+	if httpsPort != "" {
+		_, httpPort, _ := net.SplitHostPort(cfg.Addr)
+		b.WriteString("\n  Students and staff on other computers open, on the school network:\n")
+		for _, ip := range tlscert.LocalIPv4() {
+			fmt.Fprintf(&b, "    https://%s:%s   (set a computer up once at http://%s:%s/certificate)\n", ip, httpsPort, ip, httpPort)
+		}
+	} else if cfg.BaseURL != local {
 		fmt.Fprintf(&b, "  Students and staff on other computers open %s\n", cfg.BaseURL)
 	}
 	fmt.Fprintf(&b, "\n  Settings: %s\n", cfg.File)

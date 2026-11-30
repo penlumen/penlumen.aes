@@ -1,0 +1,55 @@
+{{template "head" "Set up this computer"}}
+<main class="mx-auto flex max-w-2xl flex-col gap-5 px-4 py-10">
+  <div class="flex flex-col gap-1.5">
+    <span class="tile">{{template "i-clipboard"}}</span>
+    <h1 class="mt-2 text-xl font-semibold">Set up this computer for Exams</h1>
+    <p class="text-muted">Monitored exams use the camera, microphone and screen sharing, which browsers only allow on a secure (https://) address. Do this once on each student computer, so it trusts Exams' secure address.</p>
+  </div>
+
+  <div class="hidden rounded-[10px] bg-ok-bg px-4 py-3 text-sm text-ok" role="status" data-ready>
+    This computer is ready: Exams is open securely here.
+  </div>
+
+  <section class="card flex flex-col gap-4 p-6">
+    <h2 class="font-medium">1. Download Exams' certificate</h2>
+    <a class="btn btn-primary w-fit" href="/certificate/exams-ca.crt" download>Download certificate</a>
+  </section>
+
+  <section class="card flex flex-col gap-4 p-6">
+    <h2 class="font-medium">2. Install it</h2>
+    <details class="group" open>
+      <summary class="cursor-pointer font-medium">Windows (Chrome, Edge, Safe Exam Browser)</summary>
+      <ol class="mt-2 list-decimal space-y-1 pl-5 text-sm text-fg-2">
+        <li>Open the downloaded <span class="font-mono text-[13px]">exams-ca.crt</span> and choose <b>Install Certificate…</b></li>
+        <li>Choose <b>Local Machine</b> (every user of this computer), or <b>Current User</b>, then <b>Next</b>.</li>
+        <li>Choose <b>Place all certificates in the following store</b>, <b>Browse…</b>, pick <b>Trusted Root Certification Authorities</b>, then <b>Next</b> and <b>Finish</b>. Answer <b>Yes</b> to the warning.</li>
+        <li>Close and reopen the browser.</li>
+      </ol>
+      <p class="mt-2 text-xs text-muted">For a whole lab, an administrator can run <span class="font-mono">certutil -addstore -f Root exams-ca.crt</span> in an administrator Command Prompt on each computer, or push it with Group Policy.</p>
+    </details>
+    <details class="group">
+      <summary class="cursor-pointer font-medium">Firefox</summary>
+      <p class="mt-2 text-sm text-fg-2">Settings › Privacy &amp; Security › Certificates › <b>View Certificates…</b> › Authorities › <b>Import…</b>, choose the file, tick <b>Trust this CA to identify websites</b>.</p>
+    </details>
+    <details class="group">
+      <summary class="cursor-pointer font-medium">Android</summary>
+      <p class="mt-2 text-sm text-fg-2">Settings › Security › Encryption &amp; credentials › <b>Install a certificate</b> › <b>CA certificate</b>, then choose the downloaded file.</p>
+    </details>
+    <details class="group">
+      <summary class="cursor-pointer font-medium">Mac</summary>
+      <p class="mt-2 text-sm text-fg-2">Open the file to add it to Keychain Access (System keychain), double-click <b>Exams (Penlumen AMS)</b>, open <b>Trust</b> and set <b>When using this certificate</b> to <b>Always Trust</b>.</p>
+    </details>
+  </section>
+
+  <section class="card flex flex-col gap-4 p-6">
+    <h2 class="font-medium">3. Open Exams securely</h2>
+    <p class="text-sm text-fg-2">From now on, students open this address. Bookmark it.</p>
+    <a class="btn btn-outline w-fit font-mono" href="{{.SecureURL}}">{{.SecureURL}}</a>
+  </section>
+</main>
+<script>
+  if (location.protocol === "https:" && window.isSecureContext) {
+    document.querySelector("[data-ready]").classList.remove("hidden");
+  }
+</script>
+{{template "foot"}}

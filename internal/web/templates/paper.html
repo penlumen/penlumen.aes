@@ -21,7 +21,7 @@
   {{template "notice" .Notice}}
   {{with .F.Errors}}{{template "error-box" "Check the highlighted fields."}}{{end}}
 
-  <form class="card flex flex-col gap-4 p-5" method="post" action="/assessments/{{.A.ID}}/paper" enctype="multipart/form-data" aria-labelledby="record">
+  <form class="card flex flex-col gap-4 p-5" method="post" action="/assessments/{{.A.ID}}/paper" enctype="multipart/form-data" aria-labelledby="record" data-scan-form data-max-pages="{{.MaxPages}}">
     <h2 id="record" class="font-medium">Record a script</h2>
     <div class="grid gap-4 md:grid-cols-[1fr_10rem]">
       <label class="field">Student
@@ -32,15 +32,31 @@
         </select>
         {{template "err" index .F.Errors "student"}}
       </label>
-      <label class="field">Score <span class="hint">out of {{num .A.TotalMarks}}</span>
+      <label class="field">Score
         <input class="input" name="score" inputmode="decimal" value="{{.F.Score}}" placeholder="e.g. 64">
         {{template "err" index .F.Errors "score"}}
       </label>
     </div>
-    <label class="field">Marked script <span class="hint">Photos or a PDF of the marked paper, up to {{.MaxPages}} pages of 10 MB each. Leave the score empty to add pages to a student already scored.</span>
-      <input class="input h-auto py-2" type="file" name="script" accept="image/jpeg,image/png,image/webp,application/pdf" capture="environment" multiple>
+    <div class="field">
+      <span>Marked script <span class="hint">Photos or a PDF of the marked paper, up to {{.MaxPages}} pages of 10 MB each. Leave the score empty to add pages to a student already scored.</span></span>
+      <div class="flex flex-wrap items-center gap-2">
+        <button class="btn btn-outline" type="button" data-scan-open>{{template "i-camera"}}Use camera</button>
+        <span class="text-sm text-muted">or</span>
+        <input class="input h-auto max-w-sm py-2" type="file" name="script" accept="image/jpeg,image/png,image/webp,application/pdf" multiple aria-label="Choose photos or a PDF">
+      </div>
       {{template "err" index .F.Errors "script"}}
-    </label>
+      <div class="flex flex-col gap-3 rounded-[10px] border border-line bg-soft p-3" data-scan-panel hidden>
+        <p class="rounded-md bg-warn-bg px-3 py-2 text-sm text-warn" data-scan-problem hidden></p>
+        <video class="max-h-[60vh] w-full rounded-md bg-black object-contain" autoplay playsinline muted></video>
+        <div class="flex flex-wrap items-center gap-2">
+          <button class="btn btn-primary" type="button" data-scan-capture>Capture page 1</button>
+          <select class="input w-auto" aria-label="Camera" data-scan-camera hidden></select>
+          <button class="btn btn-ghost" type="button" data-scan-close>Close camera</button>
+          <span class="text-xs text-muted">Hold each page flat and fill the frame. Captured pages are saved with the score.</span>
+        </div>
+      </div>
+      <ul class="flex flex-wrap gap-3" data-scan-thumbs aria-label="Captured pages"></ul>
+    </div>
     <button class="btn btn-primary w-fit" type="submit">Save</button>
   </form>
 
@@ -85,5 +101,16 @@
   {{else}}
   {{template "empty" "No students in this class yet."}}
   {{end}}
+
+  <details class="group card p-4">
+    <summary class="btn btn-ghost btn-sm w-fit list-none text-danger hover:bg-danger-bg group-open:hidden [&::-webkit-details-marker]:hidden">{{template "i-trash"}}Delete assessment</summary>
+    <form class="flex max-w-lg flex-col gap-3 rounded-[10px] border border-danger-line bg-danger-bg/40 p-3.5" method="post" action="/assessments/{{.A.ID}}/delete">
+      <p class="text-sm font-medium text-danger">Delete it for good?</p>
+      <p class="text-[13px] text-fg-2">Every student's score and uploaded script are deleted. This can't be undone.{{if .A.PublishedAt}} The scores already sent are taken off report cards too (approved report cards keep them).{{end}}</p>
+      <label class="flex items-start gap-2 text-[13px]"><input class="mt-0.5 size-4 accent-danger" type="checkbox" name="confirm" required> I understand this can't be undone</label>
+      <button class="btn btn-sm w-fit border-danger bg-danger text-white hover:opacity-90" type="submit">Delete permanently</button>
+    </form>
+  </details>
+  <script src="/static/scan.js" defer></script>
 {{template "staff-end"}}
 {{template "foot"}}

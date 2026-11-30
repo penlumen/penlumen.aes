@@ -52,6 +52,11 @@ type Options struct {
 	// Settings lets the setup and Settings pages change the settings file
 	// and restart with it. Nil: those pages can't change settings.
 	Settings *Settings
+	// CACertPEM is Exams' own certificate authority, which student computers
+	// install (the /certificate page); HTTPSPort is where https:// is served.
+	// Both empty when https:// is off.
+	CACertPEM []byte
+	HTTPSPort string
 }
 
 type Server struct {
@@ -69,6 +74,8 @@ type Server struct {
 	now       func() time.Time
 	pages     map[string]*template.Template
 	settings  *Settings
+	caCert    []byte
+	httpsPort string
 }
 
 func New(o Options) *Server {
@@ -83,6 +90,8 @@ func New(o Options) *Server {
 		loc:       o.Location,
 		now:       o.Now,
 		settings:  o.Settings,
+		caCert:    o.CACertPEM,
+		httpsPort: o.HTTPSPort,
 	}
 	s.dir = directory.New(s.store, func() {
 		if s.sync != nil {
@@ -129,6 +138,9 @@ func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.FileServerFS(staticFS))
 	mux.HandleFunc("GET /healthz", s.health)
+	// Exams' certificate, for student computers to trust its https:// address.
+	mux.HandleFunc("GET /certificate", s.certificatePage)
+	mux.HandleFunc("GET /certificate/exams-ca.crt", s.certificateFile)
 	mux.Handle("POST /webhooks/ams", s.hooks)
 
 	// Signing in: an AMS password (staff) or PIN (students), or through

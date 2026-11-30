@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -48,5 +49,42 @@ func TestOriginFor(t *testing.T) {
 	r.Header.Set("X-Forwarded-Host", "exams.school.com")
 	if got := s.originFor(r); got != "http://localhost:8080" {
 		t.Errorf("behind a proxy: %q", got)
+	}
+}
+
+// With https:// on, people opening Exams by its network address over http://
+// are sent to https://, and can get its certificate.
+func TestToHTTPSAndCertificate(t *testing.T) {
+	s := &Server{httpsPort: "8443", caCert: []byte("-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n")}
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
+	h := s.ToHTTPS(ok)
+	for _, c := range []struct {
+		method, host, path string
+		header             string
+		want               int
+		loc                string
+	}{
+		{"GET", "192.168.0.101:8080", "/take/1?x=1", "", 302, "https://192.168.0.101:8443/take/1?x=1"},
+		{"GET", "localhost:8080", "/", "", 204, ""},
+		{"GET", "127.0.0.1:8080", "/", "", 204, ""},
+		{"POST", "192.168.0.101:8080", "/login", "", 204, ""},
+		{"GET", "192.168.0.101:8080", "/certificate", "", 204, ""},
+		{"GET", "192.168.0.101:8080", "/certificate/exams-ca.crt", "", 204, ""},
+		{"GET", "exams.school.com", "/", "X-Forwarded-Proto", 204, ""},
+	} {
+		r := httptest.NewRequest(c.method, "http://x"+c.path, nil)
+		r.Host = c.host
+		if c.header != "" {
+			r.Header.Set(c.header, "https")
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != c.want || w.Header().Get("Location") != c.loc {
+			t.Errorf("%s %s%s: %d %q, want %d %q", c.method, c.host, c.path, w.Code, w.Header().Get("Location"), c.want, c.loc)
+		}
+	}
+	// Off: nothing changes.
+	if (&Server{}).ToHTTPS(ok) == nil {
+		t.Fatal("nil handler")
 	}
 }

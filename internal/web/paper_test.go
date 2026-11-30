@@ -95,6 +95,15 @@ func TestWrittenAssessment(t *testing.T) {
 	if last.Component != "examination" || last.Mode != "append" || len(last.Scores) != 1 || last.Scores[0].Score != 48 {
 		t.Errorf("sent %+v", last)
 	}
+
+	// Deleted from its page: scores and scripts go, and the sent scores are withdrawn.
+	_, body, _ = h.do(&teacher, "GET", "/assessments/"+id+"/paper", nil)
+	mustContain(t, "delete option", body, "Delete assessment", "/assessments/"+id+"/delete")
+	code, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/delete", url.Values{"confirm": {"on"}})
+	expect(t, "delete", code, 303)
+	mustContain(t, "deleted", loc, "Deleted")
+	code, _, _ = h.do(&teacher, "GET", "/assessments/"+id+"/paper", nil)
+	expect(t, "gone", code, 404)
 }
 
 // With "Let students see their marked script", each sees their own.
