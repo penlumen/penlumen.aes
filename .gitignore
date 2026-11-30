@@ -11,3 +11,10 @@ coverage.*
 *.db
 *.db-shm
 *.db-wal
+# Exams' own https:// certificates and their private keys (made on first
+# run, next to .env). Never commit them.
+ams-ca.crt
+ams-ca.key
+ams-https.crt
+ams-https.key
+*.key
