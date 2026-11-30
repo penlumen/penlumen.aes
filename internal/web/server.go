@@ -76,6 +76,7 @@ type Server struct {
 	settings  *Settings
 	caCert    []byte
 	httpsPort string
+	updates   updateState
 }
 
 func New(o Options) *Server {
@@ -160,6 +161,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /settings", s.admin(s.settingsPage))
 	mux.HandleFunc("POST /settings", s.admin(s.saveSettings))
 	mux.HandleFunc("POST /settings/test", s.admin(s.testSettings))
+	mux.HandleFunc("POST /settings/updates/check", s.admin(s.checkForUpdate))
+	mux.HandleFunc("POST /settings/updates/install", s.admin(s.installUpdate))
 
 	// Administrators: students, staff, classes and terms.
 	mux.HandleFunc("GET /people", s.admin(s.peoplePage))
@@ -361,6 +364,9 @@ func (s *Server) pageData(r *http.Request, data map[string]any) map[string]any {
 	}
 	data["User"] = s.currentUser(r)
 	data["PortalURL"] = s.portalURL
+	if u, _ := data["User"].(*auth.User); u != nil && u.IsAdmin() {
+		data["UpdateAvailable"] = s.updateStatus().Available
+	}
 	if _, ok := data["Section"]; !ok {
 		data["Section"] = "exams"
 	}

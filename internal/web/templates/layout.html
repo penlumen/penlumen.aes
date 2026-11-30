@@ -209,7 +209,7 @@
       "Reports" "Icon" "chart")}} {{if and .User .User.IsAdmin}}{{template
       "menu-link" (dict "Href" "/people" "On" (eq .Section "people") "Label"
       "People" "Icon" "users")}}{{template "menu-link" (dict "Href" "/settings"
-      "On" (eq .Section "settings") "Label" "Settings" "Icon" "gear")}}{{end}}
+      "On" (eq .Section "settings") "Label" (or (and .UpdateAvailable "Settings · update") "Settings") "Icon" "gear")}}{{end}}
     </div>
     {{with .User}}
     <!-- prettier-ignore -->

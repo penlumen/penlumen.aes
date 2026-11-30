@@ -80,6 +80,37 @@
       <span class="text-xs text-muted">Saved in {{.File}}</span>
     </div>
   </form>
+
+  <section class="card flex flex-col gap-4 p-6" id="updates" aria-labelledby="updates-title">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 id="updates-title" class="font-semibold">Updates</h2>
+      <span class="text-sm text-muted">This is Exams {{.Version}}</span>
+    </div>
+    {{with .Update}}
+    {{if not .Enabled}}
+      <p class="text-sm text-muted">This is a development build (made with <span class="font-mono text-[13px]">go build</span>), so it isn't updated automatically. Builds from the release page update themselves.</p>
+    {{else}}
+      {{if .Available}}
+      <div class="flex flex-col gap-2 rounded-[10px] border border-line bg-accent px-4 py-3 text-sm text-accent-fg">
+        <p class="font-medium">Exams {{.Latest.Version}} is available{{if not .Latest.Published.IsZero}} (published {{when .Latest.Published}}){{end}}.</p>
+        {{with .Latest.Notes}}<p class="whitespace-pre-line text-fg-2">{{.}}</p>{{end}}
+      </div>
+      <form method="post" action="/settings/updates/install" onsubmit="return confirm('Update Exams now? It restarts, so anyone in an exam should wait a moment before carrying on.')">
+        <button class="btn btn-primary" type="submit">Update now and restart</button>
+        <span class="ml-2 text-xs text-muted">Best done when no exam is running. Students' answers are kept.</span>
+      </form>
+      {{else if .Error}}
+      <p class="text-sm text-warn">Couldn't check for updates: {{.Error}}</p>
+      {{else if .Latest}}
+      <p class="text-sm text-ok">Exams is up to date.</p>
+      {{end}}
+      <form class="flex flex-wrap items-center gap-3" method="post" action="/settings/updates/check">
+        <button class="btn btn-outline btn-sm" type="submit">Check for updates</button>
+        {{if not .CheckedAt.IsZero}}<span class="text-xs text-muted">Last checked {{when .CheckedAt}}</span>{{end}}
+      </form>
+    {{end}}
+    {{end}}
+  </section>
   <script src="/static/settings.js" defer></script>
 {{template "staff-end"}}
 {{template "foot"}}

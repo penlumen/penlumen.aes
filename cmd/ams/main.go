@@ -29,24 +29,42 @@ import (
 	"github.com/penlumen/penlumen.ams/internal/sms"
 	"github.com/penlumen/penlumen.ams/internal/store"
 	"github.com/penlumen/penlumen.ams/internal/tlscert"
+	"github.com/penlumen/penlumen.ams/internal/update"
 	"github.com/penlumen/penlumen.ams/internal/web"
 )
 
 // errRestart asks main to start again with the settings just saved.
 var errRestart = errors.New("restart")
 
+// errRelaunch asks main to start the program again from its file: an update
+// has just replaced it.
+var errRelaunch = errors.New("relaunch")
+
+// version is set at build time (-ldflags "-X main.version=1.0.42") by the
+// release workflow; "dev" builds aren't updated.
+var version = "dev"
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	setConsoleTitle("Exams")
+	setConsoleTitle("Exams " + version)
+	update.CleanUp() // the program an update replaced, if any
 
-	first := true
+	first := os.Getenv("AMS_UPDATED") == ""
 	for {
 		err := run(ctx, first)
 		first = false
 		if errors.Is(err, errRestart) {
 			slog.Info("restarting with the new settings")
 			continue
+		}
+		if errors.Is(err, errRelaunch) {
+			slog.Info("starting the updated program")
+			if err := relaunch(); err != nil {
+				slog.Error("couldn't start the updated program; start Exams again", "error", err)
+				os.Exit(1)
+			}
+			return
 		}
 		if err != nil {
 			slog.Error("ams stopped", "error", err)
@@ -120,6 +138,7 @@ func run(ctx context.Context, first bool) error {
 	}
 
 	restart := make(chan struct{}, 1)
+	relaunchNow := make(chan struct{}, 1)
 	app := web.New(web.Options{
 		CACertPEM:     caPEM,
 		HTTPSPort:     httpsPort,
@@ -132,10 +151,17 @@ func run(ctx context.Context, first bool) error {
 		WebhookSecret: cfg.WebhookSecret,
 		Location:      cfg.Location,
 		Settings: &web.Settings{
-			Config: cfg,
+			Config:  cfg,
+			Version: version,
 			Restart: func() {
 				select {
 				case restart <- struct{}{}:
+				default:
+				}
+			},
+			Relaunch: func() {
+				select {
+				case relaunchNow <- struct{}{}:
 				default:
 				}
 			},
@@ -144,6 +170,8 @@ func run(ctx context.Context, first bool) error {
 	// Photos and alerts from camera, sound and screen monitoring are kept 30
 	// days after an exam closes.
 	app.StartCleanup(ctx)
+	// Looks for a newer release now and then, to tell administrators.
+	app.StartUpdateChecks(ctx)
 
 	routes := app.Routes()
 	newServer := func(h http.Handler) *http.Server {
@@ -203,6 +231,11 @@ func run(ctx context.Context, first bool) error {
 			return err
 		}
 		return errRestart
+	case <-relaunchNow:
+		if err := shutdown(); err != nil {
+			return err
+		}
+		return errRelaunch
 	case <-ctx.Done():
 		slog.Info("shutting down")
 		return shutdown()
@@ -224,7 +257,7 @@ func localURL(addr string) string {
 
 func banner(cfg config.Config, local, httpsPort string) {
 	var b strings.Builder
-	b.WriteString("\n  Exams is running.\n\n")
+	fmt.Fprintf(&b, "\n  Exams %s is running.\n\n", version)
 	fmt.Fprintf(&b, "  Open %s in your browser.\n", local)
 	if httpsPort != "" {
 		_, httpPort, _ := net.SplitHostPort(cfg.Addr)

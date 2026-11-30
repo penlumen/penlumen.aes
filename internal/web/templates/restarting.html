@@ -1,8 +1,8 @@
 {{template "head" "Restarting"}}
 <main class="flex min-h-screen items-center justify-center p-4">
   <div class="card flex w-full max-w-md flex-col gap-3 p-8 text-center" role="status">
-    <h1 class="text-xl font-semibold">Settings saved</h1>
-    <p class="text-muted" data-wait>Exams is restarting with them. This page carries on by itself in a moment.</p>
+    <h1 class="text-xl font-semibold">{{if .Message}}Updating Exams{{else}}Settings saved{{end}}</h1>
+    <p class="text-muted" data-wait>{{if .Message}}{{.Message}}{{else}}Exams is restarting with them.{{end}} This page carries on by itself in a moment.</p>
     <p class="hidden text-sm text-danger" data-stuck>
       Exams hasn't come back yet. Look at its window on the computer running it for a message.
     </p>

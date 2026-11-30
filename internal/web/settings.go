@@ -28,6 +28,10 @@ type Settings struct {
 	Config config.Config
 	// Restart applies the saved settings.
 	Restart func()
+	// Version is this build's version ("dev" when built by hand).
+	Version string
+	// Relaunch starts the program again from its file, after an update.
+	Relaunch func()
 }
 
 // Common time zones for the picker; any IANA name is accepted.
@@ -308,6 +312,7 @@ func (s *Server) settingsData(f, errs map[string]string) map[string]any {
 		"Section": "settings", "F": f, "Errors": errs, "Locked": locked,
 		"Connected": c.Connected(), "HasWebhookSecret": c.WebhookSecret != "",
 		"File": c.File, "Timezones": timezones, "BaseURL": c.BaseURL,
+		"Version": s.settings.Version, "Update": s.updateStatus(),
 	}
 }
 
