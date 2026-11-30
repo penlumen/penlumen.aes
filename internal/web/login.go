@@ -49,6 +49,13 @@ func (s *Server) currentUser(r *http.Request) *auth.User {
 	if err != nil || !p.Active() || s.replaced(r, u) {
 		return nil
 	}
+	// Administrative staff have full access, as administrators do. Their
+	// position is read on every request, so a change applies at once.
+	if !u.IsStudent() && u.Role != "admin" && p.Position == "administrative" {
+		admin := *u
+		admin.Role = "admin"
+		return &admin
+	}
 	return u
 }
 

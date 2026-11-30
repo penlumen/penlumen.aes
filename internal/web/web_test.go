@@ -453,3 +453,25 @@ func attemptID(page string) string {
 	part := page[strings.Index(page, `data-attempt="`)+len(`data-attempt="`):]
 	return part[:strings.Index(part, `"`)]
 }
+
+// Administrative staff have full access, like administrators; teachers
+// (academic staff) don't.
+func TestAdministrativeStaffHaveFullAccess(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	office := auth.User{Sub: "office-1", Name: "Mrs Office", Role: "staff", SchoolUUID: "school-1", BranchUUIDs: []string{"branch-1"}}
+	if err := h.store.SyncPerson(ctx, store.Person{UUID: office.Sub, Role: "staff", Name: office.Name,
+		BranchUUIDs: office.BranchUUIDs, Position: "administrative", Status: "active"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/people", "/people?tab=staff", "/settings"} {
+		code, _, _ := h.do(&office, "GET", path, nil)
+		if code != 200 && code != 404 { // /settings is 404 when settings can't change here
+			t.Errorf("administrative staff on %s: %d", path, code)
+		}
+		code, _, _ = h.do(&teacher, "GET", path, nil)
+		expect(t, "teacher on "+path, code, 403)
+	}
+	_, body, _ := h.do(&office, "GET", "/", nil)
+	mustContain(t, "menu", body, `href="/people"`, `href="/settings"`)
+}
