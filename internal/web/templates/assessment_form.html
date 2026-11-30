@@ -86,7 +86,7 @@
         </div>
         <div class="grid grid-cols-2 gap-3">
           <label class="field" data-cbt-only {{if eq .Form.Format "written"}}hidden{{end}}>Minutes allowed
-            <input class="input" name="duration" inputmode="numeric" value="{{.Form.Duration}}">
+            <input class="input" name="duration" inputmode="numeric" value="{{.Form.Duration}}" placeholder="e.g. 30">
             {{template "err" index .Form.Errors "duration"}}
           </label>
           <label class="field" data-written-only {{if ne .Form.Format "written"}}hidden{{end}}>Paper's full marks
@@ -94,7 +94,7 @@
             {{template "err" index .Form.Errors "paper_marks"}}
           </label>
           <label class="field">Report marks
-            <input class="input" name="report_marks" inputmode="decimal" value="{{.Form.ReportMarks}}">
+            <input class="input" name="report_marks" inputmode="decimal" value="{{.Form.ReportMarks}}" placeholder="e.g. 10">
             {{template "err" index .Form.Errors "report_marks"}}
           </label>
         </div>

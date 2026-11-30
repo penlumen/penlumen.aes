@@ -203,13 +203,15 @@ func TestTheoryCSVMonitorMarkingReports(t *testing.T) {
 		t.Fatalf("editing details after a start went to %q", loc)
 	}
 
-	// --- Delete it for good: scores come off report cards first. ---
+	// --- Delete it for good, choosing to take its scores off report cards. ---
+	_, body, _ = h.do(&teacher, "GET", "/assessments/"+id, nil)
+	mustContain(t, "delete choice", body, `name="withdraw"`, "Also remove the scores already sent")
 	_, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/delete", url.Values{})
 	if !strings.Contains(loc, "Tick+the+box") {
 		t.Fatalf("delete without confirming went to %q", loc)
 	}
-	_, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/delete", url.Values{"confirm": {"on"}})
-	if !strings.HasPrefix(loc, "/?notice=Deleted") {
+	_, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/delete", url.Values{"confirm": {"on"}, "withdraw": {"on"}})
+	if !strings.HasPrefix(loc, "/?notice=Deleted") || !strings.Contains(loc, "taken+off+report+cards") {
 		t.Fatalf("delete went to %q", loc)
 	}
 	if len(h.school.withdrawn) != 1 || h.school.withdrawn[0] != "ams:"+id {

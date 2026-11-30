@@ -147,7 +147,8 @@
           <summary class="btn btn-ghost btn-sm w-full list-none text-danger hover:bg-danger-bg group-open:hidden [&::-webkit-details-marker]:hidden">{{template "i-trash"}}Delete assessment</summary>
           <form class="flex flex-col gap-3 rounded-[10px] border border-danger-line bg-danger-bg/40 p-3.5" method="post" action="/assessments/{{.A.ID}}/delete">
             <p class="text-sm font-medium text-danger">Delete it for good?</p>
-            <p class="text-[13px] text-fg-2">The questions and every student's answers and marks are deleted. This can't be undone.{{if .A.PublishedAt}} The scores already sent are taken off report cards too (approved report cards keep them).{{end}}</p>
+            <p class="text-[13px] text-fg-2">The questions and every student's answers and marks are deleted. This can't be undone.{{if .A.PublishedAt}} Scores already sent to report cards stay there unless you tick the box below.{{end}}</p>
+            {{if .A.PublishedAt}}<label class="flex items-start gap-2 text-[13px]"><input class="mt-0.5 size-4 accent-danger" type="checkbox" name="withdraw" value="on"> Also remove the scores already sent to report cards in Penlumen School (approved report cards keep them)</label>{{end}}
             <label class="flex items-start gap-2 text-[13px]"><input class="mt-0.5 size-4 accent-danger" type="checkbox" name="confirm" required> I understand this can't be undone</label>
             <button class="btn btn-sm border-danger bg-danger text-white hover:opacity-90" type="submit">Delete permanently</button>
           </form>

@@ -96,12 +96,17 @@ func TestWrittenAssessment(t *testing.T) {
 		t.Errorf("sent %+v", last)
 	}
 
-	// Deleted from its page: scores and scripts go, and the sent scores are withdrawn.
+	// Deleted from its page: scores and scripts go.
 	_, body, _ = h.do(&teacher, "GET", "/assessments/"+id+"/paper", nil)
 	mustContain(t, "delete option", body, "Delete assessment", "/assessments/"+id+"/delete")
+	// Without ticking "Also remove…", the sent scores stay on report cards.
+	withdrawnBefore := len(h.school.withdrawn)
 	code, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/delete", url.Values{"confirm": {"on"}})
 	expect(t, "delete", code, 303)
-	mustContain(t, "deleted", loc, "Deleted")
+	mustContain(t, "deleted", loc, "Deleted", "still+on+report+cards")
+	if len(h.school.withdrawn) != withdrawnBefore {
+		t.Errorf("scores were withdrawn without asking: %v", h.school.withdrawn)
+	}
 	code, _, _ = h.do(&teacher, "GET", "/assessments/"+id+"/paper", nil)
 	expect(t, "gone", code, 404)
 }

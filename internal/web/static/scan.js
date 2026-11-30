@@ -21,7 +21,11 @@
     problem.hidden = !text;
   }
 
+  // Capture works once the camera's picture has arrived.
+  video.addEventListener("loadedmetadata", function () { shoot.disabled = false; });
+
   function stop() {
+    shoot.disabled = true;
     if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
     stream = null;
     video.srcObject = null;
@@ -104,10 +108,16 @@
       say("A script can have up to " + max + " pages.");
       return;
     }
+    // An A4 page, portrait (210 × 297): the middle of the camera's picture,
+    // as the preview shows it.
+    var vw = video.videoWidth, vh = video.videoHeight, a4 = 210 / 297;
+    var sw = vw, sh = vh;
+    if (vw / vh > a4) sw = Math.round(vh * a4);
+    else sh = Math.round(vw / a4);
     var canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext("2d").drawImage(video, 0, 0);
+    canvas.width = sw;
+    canvas.height = sh;
+    canvas.getContext("2d").drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, sw, sh);
     canvas.toBlob(function (blob) {
       shots.push(new File([blob], "page-" + (shots.length + 1) + ".jpg", { type: "image/jpeg" }));
       render();

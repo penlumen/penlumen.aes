@@ -209,7 +209,7 @@ func (s *Server) newAssessment(w http.ResponseWriter, r *http.Request, user *aut
 	}
 	now := s.now().In(s.loc).Truncate(time.Hour).Add(time.Hour)
 	f := assessmentForm{
-		Kind: "ca", ReportMarks: "10", Duration: "30",
+		Kind:    "ca",
 		OpensAt: now.Format(formTime), ClosesAt: now.Add(2 * time.Hour).Format(formTime),
 	}
 	s.renderForm(w, r, http.StatusOK, choices, f, nil)
@@ -750,7 +750,10 @@ func (s *Server) deleteAssessment(w http.ResponseWriter, r *http.Request, user *
 		back(w, r, "/assessments/"+a.ID, "Tick the box to confirm, then delete.")
 		return
 	}
-	if a.PublishedAt != nil && s.school != nil {
+	// Scores already on report cards stay there unless the teacher chose to
+	// remove them too.
+	withdraw := a.PublishedAt != nil && s.school != nil && r.PostFormValue("withdraw") == "on"
+	if withdraw {
 		if err := s.school.WithdrawScores(r.Context(), "ams:"+a.ID); err != nil {
 			s.failErr(w, r, err)
 			return
@@ -761,7 +764,14 @@ func (s *Server) deleteAssessment(w http.ResponseWriter, r *http.Request, user *
 		return
 	}
 	slog.Info("assessment deleted", "id", a.ID, "by", user.Sub, "title", a.Title)
-	back(w, r, "/", fmt.Sprintf("Deleted %s · %s.", a.Subject, a.Title))
+	notice := fmt.Sprintf("Deleted %s · %s.", a.Subject, a.Title)
+	switch {
+	case withdraw:
+		notice += " Its scores were taken off report cards."
+	case a.PublishedAt != nil && s.school != nil:
+		notice += " Its scores are still on report cards in Penlumen School."
+	}
+	back(w, r, "/", notice)
 }
 
 // ---------- Questions from CSV ----------

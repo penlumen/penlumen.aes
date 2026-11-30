@@ -157,9 +157,29 @@ func TestStandaloneSchool(t *testing.T) {
 	expect(t, "sign back in here", code, 303)
 	pin = "5678"
 
+	// Search: by name or reg number for students, name or email for staff.
+	_, page, _ = head.do("GET", "/people?tab=students&q=bola", nil)
+	mustContain(t, "search students", page, "Bola Ade")
+	_, page, _ = head.do("GET", "/people?tab=students&q=nobody", nil)
+	mustContain(t, "search nobody", page, "Nobody matches")
+	_, page, _ = head.do("GET", "/people?tab=staff&q=teach@", nil)
+	mustContain(t, "search staff", page, "Mr Teach")
+	if strings.Contains(page, "head@hilltop.test") {
+		t.Error("staff search showed someone who doesn't match")
+	}
+
+	// The same new password for staff picked on the People page.
+	resetID := regexp.MustCompile(`name="person" value="([0-9a-f-]{36})"`).FindStringSubmatch(page)[1]
+	_, _, loc = head.do("POST", "/people/passwords", url.Values{"person": {resetID}, "password": {"short"}})
+	mustContain(t, "short password", loc, "at+least+8")
+	_, _, loc = head.do("POST", "/people/passwords", url.Values{"person": {resetID}, "password": {"fresh-start-9"}})
+	mustContain(t, "reset password", loc, "Password+reset+for+1+staff+member")
+	code, _, _ = newBrowser(t, srv.URL).do("POST", "/login", url.Values{"as": {"staff"}, "name": {"teach@hilltop.test"}, "password": {"fresh-start-9"}})
+	expect(t, "sign in with the reset password", code, 303)
+
 	// The teacher builds an assessment from AMS's own class and term.
 	teach := newBrowser(t, srv.URL)
-	code, _, _ = teach.do("POST", "/login", url.Values{"as": {"staff"}, "name": {"TEACH@hilltop.test"}, "password": {"teach-pass-1"}, "return_to": {"/"}})
+	code, _, _ = teach.do("POST", "/login", url.Values{"as": {"staff"}, "name": {"TEACH@hilltop.test"}, "password": {"fresh-start-9"}, "return_to": {"/"}})
 	expect(t, "teacher sign-in", code, 303)
 	// A teacher sets assessments only for subjects assigned to them.
 	_, page, _ = teach.do("GET", "/assessments/new", nil)

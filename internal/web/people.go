@@ -77,11 +77,18 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request, user *auth.U
 			s.failErr(w, r, err)
 			return
 		}
-		rows := make([]personRow, len(people))
-		for i, p := range people {
-			rows[i] = personRow{Person: p, Class: names[p.ClassUUID]}
+		// Search: name, reg number (students) or email (staff).
+		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+		var rows []personRow
+		for _, p := range people {
+			if q != "" && !strings.Contains(strings.ToLower(p.Name), q) &&
+				!strings.Contains(strings.ToLower(p.RegNumber), q) && !strings.Contains(strings.ToLower(p.Email), q) {
+				continue
+			}
+			rows = append(rows, personRow{Person: p, Class: names[p.ClassUUID]})
 		}
 		data["People"] = rows
+		data["Search"] = strings.TrimSpace(r.URL.Query().Get("q"))
 	case "terms":
 		terms, err := s.store.Terms(ctx)
 		if err != nil {
@@ -360,6 +367,9 @@ func (s *Server) setPins(w http.ResponseWriter, r *http.Request, user *auth.User
 	if c := r.PostFormValue("class"); c != "" {
 		backTo += "&class=" + url.QueryEscape(c)
 	}
+	if q := r.PostFormValue("q"); q != "" {
+		backTo += "&q=" + url.QueryEscape(q)
+	}
 	pin := strings.TrimSpace(r.PostFormValue("pin"))
 	if !pinPattern.MatchString(pin) {
 		back(w, r, backTo, "A PIN is 4 to 8 digits. No PINs were changed.")
@@ -394,6 +404,49 @@ func (s *Server) setPins(w http.ResponseWriter, r *http.Request, user *auth.User
 		noun = "student"
 	}
 	back(w, r, backTo, fmt.Sprintf("PIN set for %d %s.", set, noun))
+}
+
+// setPasswords gives the staff picked on the People page the same new
+// password (for them to change after signing in).
+func (s *Server) setPasswords(w http.ResponseWriter, r *http.Request, user *auth.User) {
+	ctx := r.Context()
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "That form couldn't be read.")
+		return
+	}
+	backTo := "/people?tab=staff"
+	if q := r.PostFormValue("q"); q != "" {
+		backTo += "&q=" + url.QueryEscape(q)
+	}
+	password := r.PostFormValue("password")
+	if len(password) < MinPassword {
+		back(w, r, backTo, fmt.Sprintf("Use at least %d characters. No passwords were changed.", MinPassword))
+		return
+	}
+	picked := r.PostForm["person"]
+	if len(picked) == 0 || len(picked) > 1000 {
+		back(w, r, backTo, "Pick between 1 and 1000 staff.")
+		return
+	}
+	hash, err := hashSecret(password)
+	if err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	set := 0
+	for _, id := range picked {
+		p, err := s.store.Person(ctx, id)
+		if err != nil || p.IsStudent() {
+			continue
+		}
+		if err := s.store.SetPassword(ctx, p.UUID, hash); err != nil {
+			s.failErr(w, r, err)
+			return
+		}
+		set++
+	}
+	slog.Info("passwords reset", "staff", set, "by", user.Sub)
+	back(w, r, backTo, fmt.Sprintf("Password reset for %d %s.", set, plural(set, "staff member", "staff")))
 }
 
 func (s *Server) removePerson(w http.ResponseWriter, r *http.Request, user *auth.User) {

@@ -156,11 +156,12 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request, user *auth.User
 		Subject:      a.Subject,
 		Component:    a.CountsTowards,
 		CalendarUUID: a.CalendarUUID,
-		// Add this test's score to the report's, or replace it.
-		Mode: "append",
+		// Replace the report's score with this test's (the default), or add
+		// it to what the report has.
+		Mode: "replace",
 	}
-	if r.PostFormValue("mode") == "replace" {
-		batch.Mode = "replace"
+	if r.PostFormValue("mode") == "append" {
+		batch.Mode = "append"
 	}
 	for _, row := range rows {
 		if row.Score != nil {
