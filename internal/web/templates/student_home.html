@@ -68,7 +68,8 @@
       <a class="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4 text-fg no-underline hover:bg-soft" href="/take/{{.ID}}">
         <span class="flex-[1_1_220px] font-medium">{{.Subject}} · {{.Title}}</span>
         <span class="flex-[1_1_180px] text-sm text-muted">{{if .Attempt}}{{with .Attempt.SubmittedAt}}Submitted {{when .}}{{end}}{{else}}Closed {{when .ClosesAt}}{{end}}</span>
-        {{if not .Attempt}}<span class="pill bg-muted-bg text-muted">Missed</span>
+        {{if .Written}}<span class="pill bg-accent text-accent-fg">Marked script</span>
+        {{else if not .Attempt}}<span class="pill bg-muted-bg text-muted">Missed</span>
         {{else if eq .Status "published"}}<span class="pill bg-ok-bg text-ok">Sent to your result</span>
         {{else}}<span class="pill bg-warn-bg text-warn">Being marked</span>{{end}}
       </a>

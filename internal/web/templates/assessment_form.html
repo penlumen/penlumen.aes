@@ -14,6 +14,21 @@
       {{with .Form.Errors}}{{template "error-box" "Check the highlighted fields."}}{{end}}
       <section class="card flex flex-col gap-4 p-6" aria-labelledby="what">
         <h2 id="what" class="font-medium">What it is</h2>
+        {{if not .Existing}}
+        <fieldset class="field">
+          <legend class="mb-1.5">How it's sat</legend>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <label class="flex cursor-pointer items-start gap-2.5 rounded-[10px] border border-line p-3 has-checked:border-primary has-checked:bg-accent">
+              <input class="mt-1 accent-primary" type="radio" name="format" value="cbt" {{if ne .Form.Format "written"}}checked{{end}} data-format>
+              <span><span class="block font-medium">CBT</span><span class="hint">On a computer, in Exams. Add questions next.</span></span>
+            </label>
+            <label class="flex cursor-pointer items-start gap-2.5 rounded-[10px] border border-line p-3 has-checked:border-primary has-checked:bg-accent">
+              <input class="mt-1 accent-primary" type="radio" name="format" value="written" {{if eq .Form.Format "written"}}checked{{end}} data-format>
+              <span><span class="block font-medium">Written</span><span class="hint">On paper, in class. You upload each student's marked script and score.</span></span>
+            </label>
+          </div>
+        </fieldset>
+        {{end}}
         <label class="field">Name
           <input class="input" name="title" value="{{.Form.Title}}" placeholder="e.g. First term examination" required maxlength="200">
           {{template "err" index .Form.Errors "title"}}
@@ -59,7 +74,7 @@
           </select>
           {{template "err" index .Form.Errors "term"}}
         </label>
-        <div class="grid grid-cols-1 gap-3">
+        <div class="grid grid-cols-1 gap-3" data-cbt-only {{if eq .Form.Format "written"}}hidden{{end}}>
           <label class="field">Opens
             <input class="input px-2" type="datetime-local" name="opens_at" value="{{.Form.OpensAt}}">
             {{template "err" index .Form.Errors "opens_at"}}
@@ -70,9 +85,13 @@
           </label>
         </div>
         <div class="grid grid-cols-2 gap-3">
-          <label class="field">Minutes allowed
+          <label class="field" data-cbt-only {{if eq .Form.Format "written"}}hidden{{end}}>Minutes allowed
             <input class="input" name="duration" inputmode="numeric" value="{{.Form.Duration}}">
             {{template "err" index .Form.Errors "duration"}}
+          </label>
+          <label class="field" data-written-only {{if ne .Form.Format "written"}}hidden{{end}}>Paper's full marks
+            <input class="input" name="paper_marks" inputmode="decimal" value="{{.Form.PaperMarks}}" placeholder="e.g. 100">
+            {{template "err" index .Form.Errors "paper_marks"}}
           </label>
           <label class="field">Report marks
             <input class="input" name="report_marks" inputmode="decimal" value="{{.Form.ReportMarks}}">
@@ -80,17 +99,20 @@
           </label>
         </div>
         <p class="hint -mt-2">Full marks on this paper become the report marks in the CA or exam column.</p>
-        <div class="flex flex-col divide-y divide-line border-t border-line">
+        <div class="flex flex-col divide-y divide-line border-t border-line" data-written-only {{if ne .Form.Format "written"}}hidden{{end}}>
+          <label class="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-2"><span>Let students see their marked script <span class="hint block">Each student sees only their own script and score, in Exams.</span></span>{{template "switch" (dict "Name" "show_scripts" "On" .Form.ShowScripts)}}</label>
+        </div>
+        <div class="flex flex-col divide-y divide-line border-t border-line" data-cbt-only {{if eq .Form.Format "written"}}hidden{{end}}>
           <label class="flex h-11 cursor-pointer items-center justify-between gap-3">Shuffle question order{{template "switch" (dict "Name" "shuffle_questions" "On" .Form.ShuffleQuestions)}}</label>
           <label class="flex h-11 cursor-pointer items-center justify-between gap-3">Show score after submitting{{template "switch" (dict "Name" "show_score" "On" .Form.ShowScore)}}</label>
           <label class="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-2"><span>Camera, sound and screen monitoring <span class="hint block">Students share their camera, microphone and screen; photos are taken only when something looks wrong.</span></span>{{template "switch" (dict "Name" "proctoring" "On" .Form.Proctoring)}}</label>
           <label class="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-2"><span>Require Safe Exam Browser <span class="hint block">Students must use the locked-down SEB browser.</span></span>{{template "switch" (dict "Name" "require_seb" "On" .Form.RequireSEB)}}</label>
         </div>
-        <label class="field" data-seb-keys {{if not .Form.RequireSEB}}hidden{{end}}>SEB Config Keys <span class="hint">Optional, but makes the check secure: copy the Config Key from the SEB Config Tool (one per line). Without one, AMS only checks that the browser says it's SEB.</span>
+        <label class="field" data-seb-keys {{if or (not .Form.RequireSEB) (eq .Form.Format "written")}}hidden{{end}}>SEB Config Keys <span class="hint">Optional, but makes the check secure: copy the Config Key from the SEB Config Tool (one per line). Without one, AMS only checks that the browser says it's SEB.</span>
           <textarea class="input font-mono text-xs" name="seb_keys" rows="3" spellcheck="false" placeholder="64 characters, e.g. 3a9f…">{{.Form.SEBKeys}}</textarea>
           {{template "err" index .Form.Errors "seb_keys"}}
         </label>
-        <button class="btn btn-primary btn-lg w-full" type="submit">{{if .Existing}}Save details{{else}}Create and add questions{{end}}</button>
+        <button class="btn btn-primary btn-lg w-full" type="submit" data-submit-label>{{if .Existing}}Save details{{else if eq .Form.Format "written"}}Create and record scores{{else}}Create and add questions{{end}}</button>
       </section>
     </aside>
   </form>

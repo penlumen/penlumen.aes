@@ -41,3 +41,21 @@
     });
   });
 })();
+
+// CBT or Written: show the settings that apply to the format picked.
+(function () {
+  var radios = document.querySelectorAll("[data-format]");
+  if (!radios.length) return;
+  var button = document.querySelector("[data-submit-label]");
+  function update() {
+    var written = document.querySelector("[data-format]:checked").value === "written";
+    document.querySelectorAll("[data-cbt-only]").forEach(function (el) { el.hidden = written; });
+    document.querySelectorAll("[data-written-only]").forEach(function (el) { el.hidden = !written; });
+    var keys = document.querySelector("[data-seb-keys]");
+    var seb = document.querySelector('input[name="require_seb"]');
+    if (keys) keys.hidden = written || !(seb && seb.checked);
+    if (button) button.textContent = written ? "Create and record scores" : "Create and add questions";
+  }
+  radios.forEach(function (r) { r.addEventListener("change", update); });
+  update();
+})();

@@ -87,6 +87,10 @@ func (s *Server) termName(ctx context.Context, calendar string) string {
 // ---------- The assessment form (new and edit) ----------
 
 type assessmentForm struct {
+	// Format is cbt (taken in Exams) or written (sat on paper).
+	Format                            string
+	PaperMarks                        string
+	ShowScripts                       bool
 	Title, Kind, Class, Subject, Term string
 	ReportMarks, Duration             string
 	OpensAt, ClosesAt                 string
@@ -214,6 +218,9 @@ func (s *Server) newAssessment(w http.ResponseWriter, r *http.Request, user *aut
 // readAssessmentForm checks the form; errors land in f.Errors.
 func (s *Server) readAssessmentForm(r *http.Request, user *auth.User, c schoolChoices) (store.Assessment, assessmentForm) {
 	f := assessmentForm{
+		Format:           r.PostFormValue("format"),
+		PaperMarks:       strings.TrimSpace(r.PostFormValue("paper_marks")),
+		ShowScripts:      r.PostFormValue("show_scripts") == "on",
 		Title:            strings.TrimSpace(r.PostFormValue("title")),
 		Kind:             r.PostFormValue("kind"),
 		Class:            r.PostFormValue("class"),
@@ -240,6 +247,19 @@ func (s *Server) readAssessmentForm(r *http.Request, user *auth.User, c schoolCh
 	}
 	if a.Title == "" || len(a.Title) > 200 {
 		f.Errors["title"] = "Give it a name, up to 200 characters."
+	}
+	written := f.Format == store.FormatWritten
+	if written {
+		// Sat on paper: no questions, times, monitoring or SEB in Exams.
+		a.Settings = store.Settings{Format: store.FormatWritten, ShowScripts: f.ShowScripts}
+		marks, err := strconv.ParseFloat(f.PaperMarks, 64)
+		if err != nil || marks <= 0 || marks > 1000 {
+			f.Errors["paper_marks"] = "Enter the paper's full marks, from 1 to 1000."
+		}
+		a.Settings.PaperMarks = marking.Round2(marks)
+		f.RequireSEB, f.Proctoring = false, false
+	} else {
+		f.Format = store.FormatCBT
 	}
 	if f.RequireSEB {
 		keys, bad := seb.ParseKeys(f.SEBKeys)
@@ -299,6 +319,11 @@ func (s *Server) readAssessmentForm(r *http.Request, user *auth.User, c schoolCh
 	}
 	a.ReportMarks = marking.Round2(marks)
 
+	if written {
+		now := time.Now()
+		a.DurationMinutes, a.OpensAt, a.ClosesAt = 1, now, now
+		return a, f
+	}
 	minutes, err := strconv.Atoi(f.Duration)
 	if err != nil || minutes < 1 || minutes > 600 {
 		f.Errors["duration"] = "Enter the minutes allowed, from 1 to 600."
@@ -342,6 +367,15 @@ func (s *Server) createAssessment(w http.ResponseWriter, r *http.Request, user *
 	id, err := s.store.CreateAssessment(r.Context(), a)
 	if err != nil {
 		s.failErr(w, r, err)
+		return
+	}
+	if a.Written() {
+		// Nothing to sit in Exams: it's ready for scores straight away.
+		if err := s.store.SetStatus(r.Context(), id, []string{"draft"}, "closed"); err != nil {
+			s.failErr(w, r, err)
+			return
+		}
+		http.Redirect(w, r, "/assessments/"+id+"/paper", http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/assessments/"+id, http.StatusSeeOther)
@@ -451,6 +485,10 @@ func blankForms() (questionForm, questionForm) {
 func (s *Server) editAssessment(w http.ResponseWriter, r *http.Request, user *auth.User) {
 	a, ok := s.loadForStaff(w, r, user)
 	if !ok {
+		return
+	}
+	if a.Written() {
+		http.Redirect(w, r, "/assessments/"+a.ID+"/paper", http.StatusFound)
 		return
 	}
 	obj, theory := blankForms()

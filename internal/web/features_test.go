@@ -172,10 +172,13 @@ func TestTheoryCSVMonitorMarkingReports(t *testing.T) {
 
 	_, body, _ = h.do(&teacher, "GET", "/assessments/"+id+"/submissions", nil)
 	mustContain(t, "results after marking", body, "8 / 14", "34.29 / 60")
-	code, _, _ = h.do(&teacher, "POST", "/assessments/"+id+"/publish", url.Values{})
+	_, body, _ = h.do(&teacher, "GET", "/assessments/"+id+"/submissions", nil)
+	mustContain(t, "send options", body, `value="append"`, "Add to the report", "Replace the report")
+	// Replace: the exam's score becomes the report's examination score.
+	code, _, _ = h.do(&teacher, "POST", "/assessments/"+id+"/publish", url.Values{"mode": {"replace"}})
 	expect(t, "publish", code, 303)
 	last := h.school.scores[len(h.school.scores)-1]
-	if last.Component != "examination" || len(last.Scores) != 1 || last.Scores[0].Score != 34.29 {
+	if last.Component != "examination" || last.Mode != "replace" || len(last.Scores) != 1 || last.Scores[0].Score != 34.29 {
 		t.Errorf("sent %+v", last)
 	}
 

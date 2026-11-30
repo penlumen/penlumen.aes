@@ -185,6 +185,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /assessments/{id}/delete", s.staff(s.deleteAssessment))
 	mux.HandleFunc("POST /assessments/{id}/import", s.staff(s.importQuestions))
 	mux.HandleFunc("GET /assessments/{id}/questions.csv", s.staff(s.exportQuestions))
+	// Written (paper) assessments: scores and marked scripts, per student.
+	mux.HandleFunc("GET /assessments/{id}/paper", s.staff(s.paperPage))
+	mux.HandleFunc("POST /assessments/{id}/paper", s.staff(s.savePaper))
+	mux.HandleFunc("POST /assessments/{id}/paper/pages/{page}/delete", s.staff(s.deletePaperPage))
+	mux.HandleFunc("POST /assessments/{id}/paper/{attempt}/delete", s.staff(s.removePaperStudent))
 	mux.HandleFunc("GET /assessments/{id}/submissions", s.staff(s.submissions))
 	mux.HandleFunc("GET /assessments/{id}/submissions.csv", s.staff(s.exportSubmissions))
 	// Old links from before Results was renamed Submissions.

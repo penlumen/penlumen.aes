@@ -396,7 +396,7 @@ func TestTeacherBuildsStudentsSitScoresReachTheReport(t *testing.T) {
 		t.Fatalf("Penlumen School got %d batches", len(h.school.scores))
 	}
 	got := h.school.scores[0]
-	if got.SourceID != "ams:"+id || got.Subject != "Basic Science" || got.Component != "assessment" || got.CalendarUUID != "term-1" {
+	if got.SourceID != "ams:"+id || got.Subject != "Basic Science" || got.Component != "assessment" || got.CalendarUUID != "term-1" || got.Mode != "append" {
 		t.Errorf("batch = %+v", got)
 	}
 	byStudent := map[string]float64{}

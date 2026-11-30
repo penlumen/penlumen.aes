@@ -175,8 +175,11 @@ type Scores struct {
 	// "assessment" or "examination".
 	Component string `json:"component"`
 	// Empty means the branch's active term.
-	CalendarUUID string        `json:"calendar_uuid,omitempty"`
-	Scores       []StudentMark `json:"scores"`
+	CalendarUUID string `json:"calendar_uuid,omitempty"`
+	// Mode is "append" (add to what the report has; the default) or
+	// "replace" (overwrite it).
+	Mode   string        `json:"mode,omitempty"`
+	Scores []StudentMark `json:"scores"`
 }
 
 // StudentMark is marks towards the report's component, already on the

@@ -24,12 +24,12 @@
           <tr class="hover:bg-soft">
             <td>
               <a class="font-medium text-fg no-underline hover:text-primary" href="/assessments/{{.ID}}">{{.Subject}} · {{.Title}}</a>
-              <div class="text-xs text-muted">{{kindName .Kind}} · {{num .ReportMarks}} {{.CountsTowards}} marks</div>
+              <div class="text-xs text-muted">{{if .Written}}Written (paper) · {{end}}{{kindName .Kind}} · {{num .ReportMarks}} {{.CountsTowards}} marks</div>
             </td>
             <td>{{.Class}}</td>
-            <td class="whitespace-nowrap text-fg-2">{{when .OpensAt}}</td>
-            <td>{{.QuestionCount}}</td>
-            <td>{{template "status-pill" .Window}}</td>
+            <td class="whitespace-nowrap text-fg-2">{{if .Written}}On paper{{else}}{{when .OpensAt}}{{end}}</td>
+            <td>{{if .Written}}—{{else}}{{.QuestionCount}}{{end}}</td>
+            <td>{{if .Written}}<a class="pill bg-accent text-accent-fg no-underline" href="/assessments/{{.ID}}/paper">Record scores</a>{{else}}{{template "status-pill" .Window}}{{end}}</td>
             <td class="text-right whitespace-nowrap">
               {{if eq .Window "open"}}<a class="btn btn-ghost btn-sm" href="/monitor/{{.ID}}">Monitor</a>{{end}}
               {{if ne .Status "draft"}}<a class="btn btn-ghost btn-sm" href="/assessments/{{.ID}}/submissions">Submissions</a>{{end}}

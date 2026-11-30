@@ -1,0 +1,29 @@
+{{template "head" .A.Title}}
+{{template "topbar" .}}
+<main class="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8">
+  <a class="w-fit text-sm text-muted no-underline hover:text-fg" href="/">← Back to my exams</a>
+  <section class="card flex flex-wrap items-center justify-between gap-4 p-6">
+    <div>
+      <h1 class="text-xl font-semibold">{{.A.Subject}} · {{.A.Title}}</h1>
+      <p class="text-sm text-muted">Written on paper · your marked script</p>
+    </div>
+    <p class="text-3xl font-semibold">{{with .Attempt.Score}}{{num .}}{{end}} <span class="text-lg font-normal text-muted">/ {{num .A.TotalMarks}}</span></p>
+  </section>
+  {{if .Pages}}
+  <section class="flex flex-col gap-4" aria-label="Your script">
+    {{range $i, $p := .Pages}}
+    <figure class="card overflow-hidden">
+      <figcaption class="border-b border-line bg-soft px-4 py-2 text-sm text-muted">Page {{inc $i}}</figcaption>
+      {{if eq $p.ContentType "application/pdf"}}
+      <p class="p-4"><a class="btn btn-outline" href="/images/{{$p.ID}}" target="_blank" rel="noopener">Open the PDF</a></p>
+      {{else}}
+      <img class="block h-auto w-full" src="/images/{{$p.ID}}" alt="Page {{inc $i}} of your marked script" loading="lazy">
+      {{end}}
+    </figure>
+    {{end}}
+  </section>
+  {{else}}
+  {{template "empty" "Your teacher hasn't uploaded your script."}}
+  {{end}}
+</main>
+{{template "foot"}}

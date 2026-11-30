@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/penlumen/penlumen.ams/internal/auth"
+	"github.com/penlumen/penlumen.ams/internal/marking"
 	"github.com/penlumen/penlumen.ams/internal/richtext"
 	"github.com/penlumen/penlumen.ams/internal/seb"
 	"github.com/penlumen/penlumen.ams/internal/store"
@@ -50,6 +51,11 @@ func (s *Server) studentHome(w http.ResponseWriter, r *http.Request, user *auth.
 		row := studentRow{Assessment: a, Window: a.Window(now)}
 		if at, ok := attempts[a.ID]; ok {
 			row.Attempt = &at
+		}
+		// Written (paper) assessments appear only once marked, and only when
+		// teachers let students see their script.
+		if a.Written() && (!a.Settings.ShowScripts || row.Attempt == nil || row.Attempt.Score == nil) {
+			continue
 		}
 		switch {
 		case row.Attempt != nil && !row.Attempt.Open(now):
@@ -133,6 +139,10 @@ func (s *Server) takeAssessment(w http.ResponseWriter, r *http.Request, user *au
 	}
 	now := s.now()
 	at, err := s.store.AttemptFor(r.Context(), a.ID, user.Sub)
+	if a.Written() {
+		s.paperScript(w, r, a, at, err)
+		return
+	}
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		data := map[string]any{"A": a, "Window": a.Window(now)}
@@ -253,7 +263,7 @@ func (s *Server) startAttempt(w http.ResponseWriter, r *http.Request, user *auth
 	}
 	here := "/take/" + a.ID
 	now := s.now()
-	if a.Window(now) != "open" {
+	if a.Written() || a.Window(now) != "open" {
 		http.Redirect(w, r, here, http.StatusSeeOther)
 		return
 	}
@@ -445,4 +455,25 @@ func (s *Server) submitAttempt(w http.ResponseWriter, r *http.Request, user *aut
 		}
 	}
 	http.Redirect(w, r, here, http.StatusSeeOther)
+}
+
+// paperScript shows a student their marked script and score for a written
+// assessment, when teachers allow it.
+func (s *Server) paperScript(w http.ResponseWriter, r *http.Request, a store.Assessment, at store.Attempt, err error) {
+	if err == nil && (!a.Settings.ShowScripts || at.Score == nil) {
+		err = store.ErrNotFound
+	}
+	if err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	pages, err := s.store.ScriptPages(r.Context(), a.ID)
+	if err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	s.render(w, r, http.StatusOK, "paper_script.html", map[string]any{
+		"A": a, "Attempt": at, "Pages": pages[at.ID],
+		"Report": marking.ToReport(*at.Score, a.TotalMarks, a.ReportMarks),
+	})
 }

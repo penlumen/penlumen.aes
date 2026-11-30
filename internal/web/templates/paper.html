@@ -1,0 +1,89 @@
+{{template "head" (printf "Scores · %s" .A.Title)}}
+{{template "staff-start" .}}
+  {{template "back" (dict "Href" "/" "Label" "Assessments")}}
+
+  <section class="card flex flex-wrap items-center justify-between gap-4 p-5" aria-labelledby="title">
+    <div class="flex flex-[1_1_320px] flex-col gap-2">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <h1 id="title" class="text-xl font-semibold">{{.A.Subject}} · {{.A.Title}}</h1>
+        <span class="pill bg-accent text-accent-fg">Written</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="h-2 max-w-64 flex-[1_1_160px] overflow-hidden rounded-full bg-muted-bg" aria-hidden="true"><span class="block h-full rounded-full bg-ok-solid" style="width: {{pctOf .Scored (len .Rows)}}%"></span></span>
+        <span class="text-sm text-muted">{{.Scored}} of {{len .Rows}} scored · {{.Class}} · out of {{num .A.TotalMarks}}, worth {{num .A.ReportMarks}} {{.A.CountsTowards}} marks{{if .A.Settings.ShowScripts}} · students can see their script{{end}}</span>
+      </div>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a class="btn btn-outline" href="/assessments/{{.A.ID}}/submissions">{{template "i-send"}}Submissions and report cards</a>
+    </div>
+  </section>
+
+  {{template "notice" .Notice}}
+  {{with .F.Errors}}{{template "error-box" "Check the highlighted fields."}}{{end}}
+
+  <form class="card flex flex-col gap-4 p-5" method="post" action="/assessments/{{.A.ID}}/paper" enctype="multipart/form-data" aria-labelledby="record">
+    <h2 id="record" class="font-medium">Record a script</h2>
+    <div class="grid gap-4 md:grid-cols-[1fr_10rem]">
+      <label class="field">Student
+        <select class="input" name="student" required autofocus>
+          <option value="">Choose a student…</option>
+          {{$picked := .F.Student}}{{$total := .A.TotalMarks}}
+          {{range .Rows}}<option value="{{.Student.UUID}}" {{if eq .Student.UUID $picked}}selected{{end}}>{{.Student.Name}}{{with .Student.RegNumber}} · {{upper .}}{{end}}{{with .Attempt}}{{with .Score}} · {{num .}} / {{num $total}}{{end}}{{end}}</option>{{end}}
+        </select>
+        {{template "err" index .F.Errors "student"}}
+      </label>
+      <label class="field">Score <span class="hint">out of {{num .A.TotalMarks}}</span>
+        <input class="input" name="score" inputmode="decimal" value="{{.F.Score}}" placeholder="e.g. 64">
+        {{template "err" index .F.Errors "score"}}
+      </label>
+    </div>
+    <label class="field">Marked script <span class="hint">Photos or a PDF of the marked paper, up to {{.MaxPages}} pages of 10 MB each. Leave the score empty to add pages to a student already scored.</span>
+      <input class="input h-auto py-2" type="file" name="script" accept="image/jpeg,image/png,image/webp,application/pdf" capture="environment" multiple>
+      {{template "err" index .F.Errors "script"}}
+    </label>
+    <button class="btn btn-primary w-fit" type="submit">Save</button>
+  </form>
+
+  {{if .Rows}}
+  <section class="card overflow-hidden" aria-label="Students">
+    <div class="overflow-x-auto">
+      <table class="w-full min-w-[640px] text-sm">
+        <thead class="border-b border-line bg-soft text-left text-xs text-muted">
+          <tr class="[&>th]:px-4 [&>th]:py-2.5 [&>th]:font-medium"><th>Student</th><th>Score</th><th>Script</th><th><span class="sr-only">Actions</span></th></tr>
+        </thead>
+        <tbody class="divide-y divide-line [&_td]:px-4 [&_td]:py-3">
+          {{$a := .A}}
+          {{range .Rows}}
+          <tr class="align-top hover:bg-soft">
+            <td><a class="font-medium text-fg no-underline hover:text-primary" href="/assessments/{{$a.ID}}/paper?student={{.Student.UUID}}">{{.Student.Name}}</a>
+              <div class="text-xs text-muted">{{upper .Student.RegNumber}}</div></td>
+            <td>{{with .Attempt}}{{with .Score}}<span class="font-medium">{{num .}}</span> <span class="text-muted">/ {{num $a.TotalMarks}}</span>{{else}}<span class="text-muted">No score</span>{{end}}{{else}}<span class="text-muted">Not yet</span>{{end}}</td>
+            <td>
+              {{if .Pages}}
+              <ul class="flex flex-wrap gap-2">
+                {{range $i, $p := .Pages}}
+                <li class="flex items-center gap-1 rounded-md border border-line bg-card px-1.5 py-1">
+                  <a class="flex items-center gap-1.5 text-xs no-underline" href="/images/{{$p.ID}}" target="_blank" rel="noopener">
+                    {{if eq $p.ContentType "application/pdf"}}<span class="pill bg-muted-bg text-muted">PDF</span>{{else}}<img class="size-9 rounded object-cover" src="/images/{{$p.ID}}" alt="" loading="lazy">{{end}}
+                    Page {{inc $i}}
+                  </a>
+                  <form method="post" action="/assessments/{{$a.ID}}/paper/pages/{{$p.ID}}/delete"><button class="btn btn-ghost btn-sm h-6 px-1 text-muted hover:text-danger" type="submit" aria-label="Remove page {{inc $i}}">×</button></form>
+                </li>
+                {{end}}
+              </ul>
+              {{else}}<span class="text-muted">—</span>{{end}}
+            </td>
+            <td class="text-right">
+              {{with .Attempt}}<form method="post" action="/assessments/{{$a.ID}}/paper/{{.ID}}/delete" onsubmit="return confirm('Remove this student\'s score and script?')"><button class="btn btn-ghost btn-sm text-muted hover:text-danger" type="submit">Remove</button></form>{{end}}
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {{else}}
+  {{template "empty" "No students in this class yet."}}
+  {{end}}
+{{template "staff-end"}}
+{{template "foot"}}

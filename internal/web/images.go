@@ -104,7 +104,12 @@ func (s *Server) image(w http.ResponseWriter, r *http.Request, user *auth.User) 
 	h.Set("Content-Type", im.ContentType)
 	h.Set("Content-Length", strconv.Itoa(len(data)))
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Content-Security-Policy", "default-src 'none'")
+	if im.ContentType == "application/pdf" {
+		// A marked script as a PDF, opened in the browser's viewer.
+		h.Set("Content-Disposition", "inline")
+	} else {
+		h.Set("Content-Security-Policy", "default-src 'none'")
+	}
 	// A picture never changes; its address is new for every upload.
 	h.Set("Cache-Control", "private, max-age=31536000, immutable")
 	w.Write(data)
@@ -124,6 +129,11 @@ func (s *Server) mayView(r *http.Request, user *auth.User, im store.Image) error
 	if im.AttemptID != "" {
 		at, err := s.store.Attempt(r.Context(), im.AttemptID)
 		if err != nil || at.StudentUUID != user.Sub {
+			return store.ErrNotFound
+		}
+		// A written assessment's marked script: only if teachers allow it.
+		a, err := s.store.Assessment(r.Context(), im.AssessmentID)
+		if err != nil || (a.Written() && !a.Settings.ShowScripts) {
 			return store.ErrNotFound
 		}
 		return nil

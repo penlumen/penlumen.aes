@@ -53,6 +53,15 @@ type Settings struct {
 	// share all three to start, noise and lost devices raise alerts, and
 	// photos are taken when something suspicious happens.
 	Proctoring bool `json:"proctoring,omitempty"`
+
+	// Format is "cbt" (taken in Exams; the default) or "written" (sat on
+	// paper; teachers record scores and upload marked scripts).
+	Format string `json:"format,omitempty"`
+	// PaperMarks is a written assessment's full marks.
+	PaperMarks float64 `json:"paper_marks,omitempty"`
+	// ShowScripts lets students see their own marked script and score
+	// (written assessments).
+	ShowScripts bool `json:"show_scripts,omitempty"`
 }
 
 type Assessment struct {
@@ -123,6 +132,9 @@ func scanAssessment(row scanner) (Assessment, error) {
 		return a, ErrNotFound
 	}
 	a.PublishReport = publishReport
+	if a.Written() {
+		a.TotalMarks = a.Settings.PaperMarks // no questions: the paper's marks
+	}
 	return a, err
 }
 

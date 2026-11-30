@@ -16,7 +16,12 @@
     <div class="flex flex-wrap gap-2">
       <a class="btn btn-outline" href="/assessments/{{.A.ID}}/submissions.csv">{{template "i-download"}}Export CSV</a>
       <a class="btn btn-outline" href="/reports/{{.A.ID}}">{{template "i-chart"}}Report</a>
-      {{if .Connected}}<form method="post" action="/assessments/{{.A.ID}}/publish">
+      {{if .Connected}}<form class="flex flex-wrap items-center gap-2" method="post" action="/assessments/{{.A.ID}}/publish">
+        <label class="sr-only" for="publish-mode">How the scores go on the report</label>
+        <select class="input w-auto" id="publish-mode" name="mode" title="Add: this test's score is added to what the report already has (sending it again doesn't count it twice). Replace: it becomes the report's {{if eq .A.CountsTowards "examination"}}examination{{else}}assessment{{end}} score." {{if not .CanPublish}}disabled{{end}}>
+          <option value="append">Add to the report's score</option>
+          <option value="replace">Replace the report's score</option>
+        </select>
         <button class="btn btn-primary" type="submit" {{if not .CanPublish}}disabled{{end}}>{{template "i-send"}}{{if eq .A.Status "published"}}Send scores again{{else}}Send scores to report cards{{end}}</button>
       </form>{{end}}
     </div>
