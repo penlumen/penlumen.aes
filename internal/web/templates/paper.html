@@ -10,7 +10,7 @@
       </div>
       <div class="flex flex-wrap items-center gap-3">
         <span class="h-2 max-w-64 flex-[1_1_160px] overflow-hidden rounded-full bg-muted-bg" aria-hidden="true"><span class="block h-full rounded-full bg-ok-solid" style="width: {{pctOf .Scored (len .Rows)}}%"></span></span>
-        <span class="text-sm text-muted">{{.Scored}} of {{len .Rows}} scored · {{.Class}} · out of {{num .A.TotalMarks}}, worth {{num .A.ReportMarks}} {{.A.CountsTowards}} marks{{if .A.Settings.ShowScripts}} · students can see their script{{end}}</span>
+        <span class="text-sm text-muted">{{.Scored}} of {{len .Rows}} scored · {{.Class}} · out of {{num .A.TotalMarks}}, worth {{num .A.ReportMarks}} {{.A.CountsLabel}} marks{{if .A.Settings.ShowScripts}} · students can see their script{{end}}</span>
       </div>
     </div>
     <div class="flex flex-wrap gap-2">

@@ -10,7 +10,7 @@
       </div>
       <div class="flex flex-wrap items-center gap-3">
         <span class="h-2 max-w-64 flex-[1_1_160px] overflow-hidden rounded-full bg-muted-bg" aria-hidden="true"><span class="block h-full rounded-full bg-ok-solid" style="width: {{pctOf .Finished (len .Rows)}}%"></span></span>
-        <span class="text-sm text-muted">{{.Finished}} of {{len .Rows}} submitted · out of {{num .A.TotalMarks}}, worth {{num .A.ReportMarks}} {{.A.CountsTowards}} marks</span>
+        <span class="text-sm text-muted">{{.Finished}} of {{len .Rows}} submitted · out of {{num .A.TotalMarks}}, worth {{num .A.ReportMarks}} {{.A.CountsLabel}} marks</span>
       </div>
     </div>
     <div class="flex flex-wrap gap-2">
@@ -18,7 +18,7 @@
       <a class="btn btn-outline" href="/reports/{{.A.ID}}">{{template "i-chart"}}Report</a>
       {{if .Connected}}<form class="flex flex-wrap items-center gap-2" method="post" action="/assessments/{{.A.ID}}/publish">
         <label class="sr-only" for="publish-mode">How the scores go on the report</label>
-        <select class="input w-auto" id="publish-mode" name="mode" title="Add: this test's score is added to what the report already has (sending it again doesn't count it twice). Replace: it becomes the report's {{if eq .A.CountsTowards "examination"}}examination{{else}}assessment{{end}} score." {{if not .CanPublish}}disabled{{end}}>
+        <select class="input w-auto" id="publish-mode" name="mode" title="Add: this test's score is added to what the report already has (sending it again doesn't count it twice). Replace: it becomes the report's {{if .A.IsBoth}}assessment and examination scores{{else if eq .A.CountsTowards "examination"}}examination score{{else}}assessment score{{end}}." {{if not .CanPublish}}disabled{{end}}>
           <option value="replace">Replace the report's score</option>
           <option value="append">Add to the report's score</option>
         </select>

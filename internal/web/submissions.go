@@ -150,34 +150,60 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request, user *auth.User
 		back(w, r, here, fmt.Sprintf("%d written %s still to mark.", n, plural(n, "answer is", "answers are")))
 		return
 	}
-	batch := sms.Scores{
-		SourceID:     "ams:" + a.ID,
-		Title:        a.Title,
-		Subject:      a.Subject,
-		SubjectUUID:  a.SubjectUUID,
-		Component:    a.CountsTowards,
-		CalendarUUID: a.CalendarUUID,
-		// Replace the report's score with this test's (the default), or add
-		// it to what the report has.
-		Mode: "replace",
-	}
+	// Replace the report's score with this test's (the default), or add it
+	// to what the report has.
+	mode := "replace"
 	if r.PostFormValue("mode") == "append" {
-		batch.Mode = "append"
+		mode = "append"
 	}
-	for _, row := range rows {
-		if row.Score != nil {
-			batch.Scores = append(batch.Scores, sms.StudentMark{StudentUUID: row.StudentUUID, Score: row.Report})
+	parts := scoreParts(a)
+	if a.IsBoth() {
+		// Split each score in the ratio of the branch's CA and exam limits.
+		school, err := s.dir.School(r.Context())
+		if err != nil {
+			s.failErr(w, r, err)
+			return
 		}
+		var ca, exam float64
+		for _, b := range school.Branches {
+			if b.UUID == a.BranchUUID {
+				ca, exam = b.AssessmentMax, b.ExaminationMax
+			}
+		}
+		if ca+exam <= 0 {
+			back(w, r, here, "The branch's CA and exam limits aren't set in Penlumen School.")
+			return
+		}
+		parts[0].share, parts[1].share = ca/(ca+exam), exam/(ca+exam)
 	}
-	if len(batch.Scores) == 0 {
-		back(w, r, here, "Nobody has sat it yet.")
-		return
+	var results []sms.ScoresResult
+	for _, part := range parts {
+		batch := sms.Scores{
+			SourceID:     part.source,
+			Title:        a.Title,
+			Subject:      a.Subject,
+			SubjectUUID:  a.SubjectUUID,
+			Component:    part.component,
+			CalendarUUID: a.CalendarUUID,
+			Mode:         mode,
+		}
+		for _, row := range rows {
+			if row.Score != nil {
+				batch.Scores = append(batch.Scores, sms.StudentMark{StudentUUID: row.StudentUUID, Score: marking.Round2(row.Report * part.share)})
+			}
+		}
+		if len(batch.Scores) == 0 {
+			back(w, r, here, "Nobody has sat it yet.")
+			return
+		}
+		result, err := s.school.RecordScores(r.Context(), batch)
+		if err != nil {
+			s.failErr(w, r, err)
+			return
+		}
+		results = append(results, result)
 	}
-	result, err := s.school.RecordScores(r.Context(), batch)
-	if err != nil {
-		s.failErr(w, r, err)
-		return
-	}
+	result := mergeResults(results)
 	if err := s.store.MarkPublished(r.Context(), a.ID, result); err != nil {
 		s.failErr(w, r, err)
 		return
@@ -253,9 +279,11 @@ func (s *Server) changeAttempt(w http.ResponseWriter, r *http.Request, user *aut
 		return
 	}
 	if a.PublishedAt != nil && s.school != nil {
-		if err := s.school.WithdrawStudentScore(r.Context(), "ams:"+a.ID, at.StudentUUID); err != nil {
-			s.failErr(w, r, err)
-			return
+		for _, part := range scoreParts(a) {
+			if err := s.school.WithdrawStudentScore(r.Context(), part.source, at.StudentUUID); err != nil {
+				s.failErr(w, r, err)
+				return
+			}
 		}
 	}
 	var notice string
@@ -282,4 +310,65 @@ func (s *Server) changeAttempt(w http.ResponseWriter, r *http.Request, user *aut
 	}
 	slog.Info("attempt "+action, "assessment", a.ID, "attempt", at.ID, "student", at.StudentUUID, "by", user.Sub)
 	back(w, r, here, notice)
+}
+
+// scorePart is one report column an assessment's scores go to.
+type scorePart struct {
+	source    string  // its source_id in Penlumen School
+	component string  // assessment or examination
+	share     float64 // of the report score
+}
+
+// scoreParts: one column, or for a CA + Examination assessment both (each
+// with its own source_id, so each can be sent again or withdrawn).
+func scoreParts(a store.Assessment) []scorePart {
+	if a.IsBoth() {
+		return []scorePart{
+			{source: "ams:" + a.ID + ":ca", component: "assessment"},
+			{source: "ams:" + a.ID + ":exam", component: "examination"},
+		}
+	}
+	return []scorePart{{source: "ams:" + a.ID, component: a.CountsTowards, share: 1}}
+}
+
+// mergeResults combines what Penlumen School said for each column into one
+// line per student: saved only if every column was.
+func mergeResults(results []sms.ScoresResult) sms.ScoresResult {
+	if len(results) == 1 {
+		return results[0]
+	}
+	var out sms.ScoresResult
+	byStudent := map[string]int{}
+	for _, res := range results {
+		for _, o := range res.Results {
+			i, ok := byStudent[o.StudentUUID]
+			if !ok {
+				byStudent[o.StudentUUID] = len(out.Results)
+				out.Results = append(out.Results, o)
+				continue
+			}
+			m := &out.Results[i]
+			if o.Assessment != nil {
+				m.Assessment = o.Assessment
+			}
+			if o.Examination != nil {
+				m.Examination = o.Examination
+			}
+			if o.Status != "saved" {
+				if m.Status == "saved" {
+					m.Status, m.Message = o.Status, o.Message
+				} else if o.Message != "" && o.Message != m.Message {
+					m.Message += "; " + o.Message
+				}
+			}
+		}
+	}
+	for _, o := range out.Results {
+		if o.Status == "saved" {
+			out.Saved++
+		} else {
+			out.Skipped++
+		}
+	}
+	return out
 }

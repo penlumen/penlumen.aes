@@ -130,3 +130,50 @@ func TestWrittenScriptForStudents(t *testing.T) {
 	code, _, _ = h.do(&tobi, "GET", "/take/"+id, nil)
 	expect(t, "unscored student", code, 404)
 }
+
+// A CA + Examination assessment: each score is split between both report
+// columns in the ratio of the branch's limits (40 CA + 60 exam), and
+// deleting it can withdraw both.
+func TestCAPlusExamination(t *testing.T) {
+	h := newHarness(t)
+	form := url.Values{
+		"format": {"written"}, "title": {"Term test"}, "kind": {"both"}, "subject": {"Basic Science"},
+		"class": {"class-2a"}, "term": {"term-1"}, "report_marks": {"101"}, "paper_marks": {"100"},
+	}
+	code, body, _ := h.do(&teacher, "POST", "/assessments", form)
+	expect(t, "over 40 + 60", code, 422)
+	mustContain(t, "over 40 + 60", body, "from 1 to 100")
+
+	form.Set("report_marks", "100")
+	code, _, loc := h.do(&teacher, "POST", "/assessments", form)
+	if code != 303 {
+		t.Fatalf("create: %d", code)
+	}
+	id := strings.TrimSuffix(strings.TrimPrefix(loc, "/assessments/"), "/paper")
+	_, body, _ = h.do(&teacher, "GET", "/assessments/"+id+"/paper", nil)
+	mustContain(t, "paper page", body, "CA &#43; examination marks")
+	_, body, _ = h.do(&teacher, "GET", "/", nil)
+	mustContain(t, "staff home", body, "CA &#43; Examination")
+
+	h.postScript(&teacher, id, map[string]string{"student": amina.Sub, "score": "75"})
+	before := len(h.school.scores)
+	code, _, _ = h.do(&teacher, "POST", "/assessments/"+id+"/publish", url.Values{})
+	expect(t, "publish", code, 303)
+	sent := h.school.scores[before:]
+	if len(sent) != 2 {
+		t.Fatalf("sent %d batches, want 2", len(sent))
+	}
+	// 75 of 100: 30 CA and 45 exam.
+	ca, exam := sent[0], sent[1]
+	if ca.Component != "assessment" || ca.SourceID != "ams:"+id+":ca" || ca.Scores[0].Score != 30 ||
+		exam.Component != "examination" || exam.SourceID != "ams:"+id+":exam" || exam.Scores[0].Score != 45 {
+		t.Errorf("sent %+v and %+v", ca, exam)
+	}
+	_, body, _ = h.do(&teacher, "GET", "/assessments/"+id+"/submissions", nil)
+	mustContain(t, "results", body, "Saved")
+
+	code, _, _ = h.do(&teacher, "POST", "/assessments/"+id+"/delete", url.Values{"confirm": {"on"}, "withdraw": {"on"}})
+	expect(t, "delete", code, 303)
+	got := strings.Join(h.school.withdrawn, " ")
+	mustContain(t, "withdrawn", got, "ams:"+id+":ca", "ams:"+id+":exam")
+}

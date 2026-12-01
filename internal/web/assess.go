@@ -273,6 +273,9 @@ func (s *Server) readAssessmentForm(r *http.Request, user *auth.User, c schoolCh
 		a.CountsTowards = "assessment"
 	case "exam":
 		a.CountsTowards = "examination"
+	case "both":
+		// Split between both columns, in the ratio of the branch's limits.
+		a.CountsTowards = "both"
 	default:
 		f.Errors["kind"] = "Choose a type."
 	}
@@ -316,9 +319,13 @@ func (s *Server) readAssessmentForm(r *http.Request, user *auth.User, c schoolCh
 	marks, err := strconv.ParseFloat(f.ReportMarks, 64)
 	limit := 100.0
 	if b, ok := c.Branches[a.BranchUUID]; ok {
-		limit = b.AssessmentMax
-		if a.CountsTowards == "examination" {
+		switch a.CountsTowards {
+		case "examination":
 			limit = b.ExaminationMax
+		case "both":
+			limit = b.AssessmentMax + b.ExaminationMax
+		default:
+			limit = b.AssessmentMax
 		}
 	}
 	if err != nil || marks <= 0 || marks > limit {
@@ -761,9 +768,11 @@ func (s *Server) deleteAssessment(w http.ResponseWriter, r *http.Request, user *
 	// remove them too.
 	withdraw := a.PublishedAt != nil && s.school != nil && r.PostFormValue("withdraw") == "on"
 	if withdraw {
-		if err := s.school.WithdrawScores(r.Context(), "ams:"+a.ID); err != nil {
-			s.failErr(w, r, err)
-			return
+		for _, part := range scoreParts(a) {
+			if err := s.school.WithdrawScores(r.Context(), part.source); err != nil {
+				s.failErr(w, r, err)
+				return
+			}
 		}
 	}
 	if err := s.store.DeleteAssessment(r.Context(), a.ID); err != nil {
