@@ -24,7 +24,7 @@
           <tr class="hover:bg-soft">
             <td>
               <a class="font-medium text-fg no-underline hover:text-primary" href="/assessments/{{.ID}}">{{.Subject}} · {{.Title}}</a>
-              <div class="text-xs text-muted">{{if .Written}}Written (paper) · {{end}}{{kindName .Kind}} · {{num .ReportMarks}} {{.CountsTowards}} marks</div>
+              <div class="text-xs text-muted">{{if .Written}}Written (paper) · {{end}}{{kindName .Kind}} · {{num .ReportMarks}} {{.CountsLabel}} marks</div>
             </td>
             <td>{{.Class}}</td>
             <td class="whitespace-nowrap text-fg-2">{{if .Written}}On paper{{else}}{{when .OpensAt}}{{end}}</td>

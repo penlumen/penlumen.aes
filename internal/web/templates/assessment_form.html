@@ -37,6 +37,7 @@
           <select class="input" name="kind">
             <option value="ca" {{if eq .Form.Kind "ca"}}selected{{end}}>Assessment (the CA column)</option>
             <option value="exam" {{if eq .Form.Kind "exam"}}selected{{end}}>Examination (the exam column)</option>
+            <option value="both" {{if eq .Form.Kind "both"}}selected{{end}}>CA + Examination (split between both columns)</option>
           </select>
           {{template "err" index .Form.Errors "kind"}}
         </label>

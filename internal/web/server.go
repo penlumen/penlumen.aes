@@ -546,6 +546,8 @@ func kindName(kind string) string {
 		return "Assessment"
 	case "exam":
 		return "Examination"
+	case "both":
+		return "CA + Examination"
 	}
 	return kind
 }

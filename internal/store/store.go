@@ -62,6 +62,12 @@ type Settings struct {
 	// ShowScripts lets students see their own marked script and score
 	// (written assessments).
 	ShowScripts bool `json:"show_scripts,omitempty"`
+
+	// Both marks a "CA + Examination" assessment: its scores are split
+	// between both columns of the report. The table's kind and
+	// counts_towards only allow one, so it's kept here; scanning turns it
+	// into Kind and CountsTowards "both".
+	Both bool `json:"both,omitempty"`
 }
 
 type Assessment struct {
@@ -73,8 +79,8 @@ type Assessment struct {
 	// SubjectUUID is the subject's id in Penlumen School ("" when unknown).
 	SubjectUUID     string
 	Title           string
-	Kind            string // ca (assessment) or exam (examination)
-	CountsTowards   string // assessment or examination
+	Kind            string // ca (assessment), exam (examination) or both
+	CountsTowards   string // assessment, examination or both
 	ReportMarks     float64
 	DurationMinutes int
 	OpensAt         time.Time
@@ -91,6 +97,28 @@ type Assessment struct {
 	// Worked out from its questions.
 	QuestionCount int
 	TotalMarks    float64
+}
+
+// IsBoth: a CA + Examination assessment, recorded in both report columns.
+func (a Assessment) IsBoth() bool { return a.CountsTowards == "both" }
+
+// CountsLabel names the report column(s) its scores go to.
+func (a Assessment) CountsLabel() string {
+	if a.IsBoth() {
+		return "CA + examination"
+	}
+	return a.CountsTowards
+}
+
+// stored is how it's saved: a CA + Examination one as an examination with
+// Settings.Both.
+func (a Assessment) stored() (kind, counts string, settings Settings) {
+	settings = a.Settings
+	settings.Both = a.IsBoth()
+	if settings.Both {
+		return "exam", "examination", settings
+	}
+	return a.Kind, a.CountsTowards, settings
 }
 
 // Window says where the assessment is for students right now: draft,
@@ -134,6 +162,9 @@ func scanAssessment(row scanner) (Assessment, error) {
 		return a, ErrNotFound
 	}
 	a.PublishReport = publishReport
+	if a.Settings.Both {
+		a.Kind, a.CountsTowards = "both", "both"
+	}
 	if a.Written() {
 		a.TotalMarks = a.Settings.PaperMarks // no questions: the paper's marks
 	}
@@ -165,14 +196,15 @@ func (s *Store) CreateAssessment(ctx context.Context, a Assessment) (string, err
 	defer tx.Rollback()
 
 	id := newID()
+	kind, counts, settings := a.stored()
 	if _, err := c.exec(ctx, `
 		INSERT INTO assessments (id, school_uuid, branch_uuid, calendar_uuid, subject, title,
 			kind, counts_towards, report_marks, duration_minutes, opens_at, closes_at,
 			settings, created_by, class_uuid, subject_uuid)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
 		id, a.SchoolUUID, a.BranchUUID, a.CalendarUUID, a.Subject, a.Title,
-		a.Kind, a.CountsTowards, a.ReportMarks, a.DurationMinutes, a.OpensAt, a.ClosesAt,
-		a.Settings, a.CreatedBy, a.ClassUUID, a.SubjectUUID); err != nil {
+		kind, counts, a.ReportMarks, a.DurationMinutes, a.OpensAt, a.ClosesAt,
+		settings, a.CreatedBy, a.ClassUUID, a.SubjectUUID); err != nil {
 		return "", err
 	}
 	if _, err := c.exec(ctx, `
@@ -205,6 +237,7 @@ func (s *Store) FillSubjectUUIDs(ctx context.Context, classUUID string, ids map[
 // UpdateAssessment saves edited details. Only drafts and scheduled
 // assessments nobody has started can change this much; the caller checks.
 func (s *Store) UpdateAssessment(ctx context.Context, a Assessment) error {
+	kind, counts, settings := a.stored()
 	n, err := s.c().exec(ctx, `
 		UPDATE assessments SET branch_uuid = $2, calendar_uuid = $3, subject = $4, title = $5,
 			kind = $6, counts_towards = $7, report_marks = $8, duration_minutes = $9,
@@ -212,8 +245,8 @@ func (s *Store) UpdateAssessment(ctx context.Context, a Assessment) error {
 			updated_at = now()
 		WHERE id = $1 AND status IN ('draft', 'scheduled')
 		  AND NOT EXISTS (SELECT 1 FROM attempts t WHERE t.assessment_id = $1)`,
-		a.ID, a.BranchUUID, a.CalendarUUID, a.Subject, a.Title, a.Kind, a.CountsTowards,
-		a.ReportMarks, a.DurationMinutes, a.OpensAt, a.ClosesAt, a.Settings, a.ClassUUID, a.SubjectUUID)
+		a.ID, a.BranchUUID, a.CalendarUUID, a.Subject, a.Title, kind, counts,
+		a.ReportMarks, a.DurationMinutes, a.OpensAt, a.ClosesAt, settings, a.ClassUUID, a.SubjectUUID)
 	if err != nil {
 		return err
 	}
