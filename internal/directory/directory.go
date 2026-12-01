@@ -54,7 +54,7 @@ func (d *Directory) Classes(ctx context.Context) ([]sms.Class, error) {
 	for i, c := range list {
 		out[i] = sms.Class{UUID: c.UUID, Name: c.Name, BranchUUID: c.BranchUUID, Subjects: c.Subjects}
 		for _, name := range c.Subjects {
-			st := sms.SubjectTeacher{Name: name}
+			st := sms.SubjectTeacher{UUID: c.SubjectUUIDs[name], Name: name}
 			if t, ok := c.Teachers[name]; ok {
 				st.TeacherUUID = &t
 			}

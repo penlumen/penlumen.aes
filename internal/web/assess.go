@@ -296,6 +296,13 @@ func (s *Server) readAssessmentForm(r *http.Request, user *auth.User, c schoolCh
 		case !contains(class.Subjects, a.Subject):
 			f.Errors["subject"] = fmt.Sprintf("%s doesn't take %s.", class.Name, a.Subject)
 		}
+		// Its id in Penlumen School, so scores still reach it if it's renamed.
+		a.SubjectUUID = ""
+		for _, st := range class.SubjectTeachers {
+			if st.Name == a.Subject {
+				a.SubjectUUID = st.UUID
+			}
+		}
 		for _, t := range c.ByClass[class.UUID].Terms {
 			if t.UUID == f.Term {
 				a.CalendarUUID = t.UUID

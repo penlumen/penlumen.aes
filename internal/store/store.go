@@ -65,11 +65,13 @@ type Settings struct {
 }
 
 type Assessment struct {
-	ID              string
-	SchoolUUID      string
-	BranchUUID      string
-	CalendarUUID    string
-	Subject         string
+	ID           string
+	SchoolUUID   string
+	BranchUUID   string
+	CalendarUUID string
+	Subject      string
+	// SubjectUUID is the subject's id in Penlumen School ("" when unknown).
+	SubjectUUID     string
 	Title           string
 	Kind            string // ca (assessment) or exam (examination)
 	CountsTowards   string // assessment or examination
@@ -111,7 +113,7 @@ const assessmentColumns = `
 	a.id, a.school_uuid, a.branch_uuid, a.calendar_uuid, a.subject, a.title,
 	a.kind, a.counts_towards, a.report_marks, a.duration_minutes,
 	a.opens_at, a.closes_at, a.settings, a.status, a.created_by, a.created_at,
-	a.published_at, a.publish_report, a.class_uuid,
+	a.published_at, a.publish_report, a.class_uuid, a.subject_uuid,
 	(SELECT count(*) FROM questions q JOIN sections s ON s.id = q.section_id
 	 WHERE s.assessment_id = a.id),
 	coalesce((SELECT sum(q.marks) FROM questions q JOIN sections s ON s.id = q.section_id
@@ -126,7 +128,7 @@ func scanAssessment(row scanner) (Assessment, error) {
 		&a.ID, &a.SchoolUUID, &a.BranchUUID, &a.CalendarUUID, &a.Subject, &a.Title,
 		&a.Kind, &a.CountsTowards, &a.ReportMarks, &a.DurationMinutes,
 		&a.OpensAt, &a.ClosesAt, &a.Settings, &a.Status, &a.CreatedBy, &a.CreatedAt,
-		&a.PublishedAt, &publishReport, &a.ClassUUID, &a.QuestionCount, &a.TotalMarks,
+		&a.PublishedAt, &publishReport, &a.ClassUUID, &a.SubjectUUID, &a.QuestionCount, &a.TotalMarks,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, ErrNotFound
@@ -166,11 +168,11 @@ func (s *Store) CreateAssessment(ctx context.Context, a Assessment) (string, err
 	if _, err := c.exec(ctx, `
 		INSERT INTO assessments (id, school_uuid, branch_uuid, calendar_uuid, subject, title,
 			kind, counts_towards, report_marks, duration_minutes, opens_at, closes_at,
-			settings, created_by, class_uuid)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+			settings, created_by, class_uuid, subject_uuid)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
 		id, a.SchoolUUID, a.BranchUUID, a.CalendarUUID, a.Subject, a.Title,
 		a.Kind, a.CountsTowards, a.ReportMarks, a.DurationMinutes, a.OpensAt, a.ClosesAt,
-		a.Settings, a.CreatedBy, a.ClassUUID); err != nil {
+		a.Settings, a.CreatedBy, a.ClassUUID, a.SubjectUUID); err != nil {
 		return "", err
 	}
 	if _, err := c.exec(ctx, `
@@ -182,17 +184,36 @@ func (s *Store) CreateAssessment(ctx context.Context, a Assessment) (string, err
 	return id, tx.Commit()
 }
 
+// FillSubjectUUIDs gives a class's assessments that don't have their
+// subject's id yet (made before Exams kept it) the id of the subject with
+// the same name. Renaming it in Penlumen School afterwards then changes
+// nothing.
+func (s *Store) FillSubjectUUIDs(ctx context.Context, classUUID string, ids map[string]string) error {
+	for name, id := range ids {
+		if id == "" {
+			continue
+		}
+		if _, err := s.c().exec(ctx, `
+			UPDATE assessments SET subject_uuid = $3
+			WHERE class_uuid = $1 AND subject = $2 AND subject_uuid = ''`, classUUID, name, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // UpdateAssessment saves edited details. Only drafts and scheduled
 // assessments nobody has started can change this much; the caller checks.
 func (s *Store) UpdateAssessment(ctx context.Context, a Assessment) error {
 	n, err := s.c().exec(ctx, `
 		UPDATE assessments SET branch_uuid = $2, calendar_uuid = $3, subject = $4, title = $5,
 			kind = $6, counts_towards = $7, report_marks = $8, duration_minutes = $9,
-			opens_at = $10, closes_at = $11, settings = $12, class_uuid = $13, updated_at = now()
+			opens_at = $10, closes_at = $11, settings = $12, class_uuid = $13, subject_uuid = $14,
+			updated_at = now()
 		WHERE id = $1 AND status IN ('draft', 'scheduled')
 		  AND NOT EXISTS (SELECT 1 FROM attempts t WHERE t.assessment_id = $1)`,
 		a.ID, a.BranchUUID, a.CalendarUUID, a.Subject, a.Title, a.Kind, a.CountsTowards,
-		a.ReportMarks, a.DurationMinutes, a.OpensAt, a.ClosesAt, a.Settings, a.ClassUUID)
+		a.ReportMarks, a.DurationMinutes, a.OpensAt, a.ClosesAt, a.Settings, a.ClassUUID, a.SubjectUUID)
 	if err != nil {
 		return err
 	}

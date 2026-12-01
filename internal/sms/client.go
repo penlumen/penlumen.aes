@@ -172,6 +172,9 @@ type Scores struct {
 	SourceID string `json:"source_id"`
 	Title    string `json:"title,omitempty"`
 	Subject  string `json:"subject"`
+	// SubjectUUID is the subject's id in Penlumen School, when known: it
+	// matches even after the subject is renamed there.
+	SubjectUUID string `json:"subject_uuid,omitempty"`
 	// "assessment" or "examination".
 	Component string `json:"component"`
 	// Empty means the branch's active term.

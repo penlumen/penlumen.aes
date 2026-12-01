@@ -369,7 +369,10 @@ type Class struct {
 	// Teachers maps a subject to the uuid of the teacher who teaches it
 	// in this class (subjects with no teacher yet are missing).
 	Teachers map[string]string
-	Source   string
+	// SubjectUUIDs maps a subject to its id in Penlumen School (empty for
+	// classes added in Exams).
+	SubjectUUIDs map[string]string
+	Source       string
 }
 
 type Term struct {
@@ -382,7 +385,7 @@ type Term struct {
 }
 
 func (s *Store) Classes(ctx context.Context) ([]Class, error) {
-	rows, err := s.c().query(ctx, `SELECT uuid, name, branch_uuid, subjects, subject_teachers, source FROM classes ORDER BY name`)
+	rows, err := s.c().query(ctx, `SELECT uuid, name, branch_uuid, subjects, subject_teachers, subject_uuids, source FROM classes ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -390,7 +393,7 @@ func (s *Store) Classes(ctx context.Context) ([]Class, error) {
 	var out []Class
 	for rows.Next() {
 		var cl Class
-		if err := rows.Scan(&cl.UUID, &cl.Name, &cl.BranchUUID, (*jsonList)(&cl.Subjects), (*jsonMap)(&cl.Teachers), &cl.Source); err != nil {
+		if err := rows.Scan(&cl.UUID, &cl.Name, &cl.BranchUUID, (*jsonList)(&cl.Subjects), (*jsonMap)(&cl.Teachers), (*jsonMap)(&cl.SubjectUUIDs), &cl.Source); err != nil {
 			return nil, err
 		}
 		out = append(out, cl)
@@ -422,12 +425,14 @@ func (s *Store) SaveClass(ctx context.Context, cl Class) (string, error) {
 		cl.UUID = newID()
 	}
 	n, err := s.c().exec(ctx, `
-		INSERT INTO classes (uuid, name, branch_uuid, subjects, subject_teachers, source) VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO classes (uuid, name, branch_uuid, subjects, subject_teachers, subject_uuids, source)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (uuid) DO UPDATE SET name = excluded.name, branch_uuid = excluded.branch_uuid,
 			subjects = excluded.subjects, subject_teachers = excluded.subject_teachers,
-			source = excluded.source, updated_at = now()
+			subject_uuids = excluded.subject_uuids, source = excluded.source, updated_at = now()
 		WHERE classes.source = excluded.source OR excluded.source = 'sms'`,
-		cl.UUID, strings.TrimSpace(cl.Name), cl.BranchUUID, jsonList(cl.Subjects), jsonMap(cl.Teachers), cl.Source)
+		cl.UUID, strings.TrimSpace(cl.Name), cl.BranchUUID, jsonList(cl.Subjects), jsonMap(cl.Teachers),
+		jsonMap(cl.SubjectUUIDs), cl.Source)
 	if err != nil {
 		return "", err
 	}
