@@ -134,14 +134,20 @@ func (s *Syncer) Sync(ctx context.Context) error {
 	}
 	var seen []string
 	for _, c := range classes {
-		teachers := map[string]string{}
+		teachers, ids := map[string]string{}, map[string]string{}
 		for _, st := range c.SubjectTeachers {
 			if st.TeacherUUID != nil && *st.TeacherUUID != "" {
 				teachers[st.Name] = *st.TeacherUUID
 			}
+			if st.UUID != "" {
+				ids[st.Name] = st.UUID
+			}
 		}
 		if _, err := s.store.SaveClass(ctx, store.Class{UUID: c.UUID, Name: c.Name, BranchUUID: c.BranchUUID,
-			Subjects: c.Subjects, Teachers: teachers, Source: store.SourceSMS}); err != nil {
+			Subjects: c.Subjects, Teachers: teachers, SubjectUUIDs: ids, Source: store.SourceSMS}); err != nil {
+			return err
+		}
+		if err := s.store.FillSubjectUUIDs(ctx, c.UUID, ids); err != nil {
 			return err
 		}
 		seen = append(seen, c.UUID)

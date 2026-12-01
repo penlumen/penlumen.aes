@@ -154,6 +154,7 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request, user *auth.User
 		SourceID:     "ams:" + a.ID,
 		Title:        a.Title,
 		Subject:      a.Subject,
+		SubjectUUID:  a.SubjectUUID,
 		Component:    a.CountsTowards,
 		CalendarUUID: a.CalendarUUID,
 		// Replace the report's score with this test's (the default), or add
