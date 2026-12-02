@@ -23,6 +23,9 @@ import (
 type personRow struct {
 	store.Person
 	Class string
+	// Hidden: not matching the search. Every row is on the page, so the
+	// search box can filter them as you type.
+	Hidden bool
 }
 
 func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request, user *auth.User) {
@@ -78,16 +81,18 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request, user *auth.U
 			return
 		}
 		// Search: name, reg number (students) or email (staff).
-		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+		q := r.URL.Query().Get("q")
 		var rows []personRow
+		shown := 0
 		for _, p := range people {
-			if q != "" && !strings.Contains(strings.ToLower(p.Name), q) &&
-				!strings.Contains(strings.ToLower(p.RegNumber), q) && !strings.Contains(strings.ToLower(p.Email), q) {
-				continue
+			hit := matches(p, q)
+			if hit {
+				shown++
 			}
-			rows = append(rows, personRow{Person: p, Class: names[p.ClassUUID]})
+			rows = append(rows, personRow{Person: p, Class: names[p.ClassUUID], Hidden: !hit})
 		}
 		data["People"] = rows
+		data["Shown"] = shown
 		data["Search"] = strings.TrimSpace(r.URL.Query().Get("q"))
 	case "terms":
 		terms, err := s.store.Terms(ctx)

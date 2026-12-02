@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -158,14 +159,16 @@ func TestStandaloneSchool(t *testing.T) {
 	pin = "5678"
 
 	// Search: by name or reg number for students, name or email for staff.
+	// Every row is on the page; those that don't match are hidden (the box
+	// filters them as you type).
 	_, page, _ = head.do("GET", "/people?tab=students&q=bola", nil)
-	mustContain(t, "search students", page, "Bola Ade")
+	mustContain(t, "search students", page, `data-search="bola ade hs/001 " >`, "data-no-match hidden")
 	_, page, _ = head.do("GET", "/people?tab=students&q=nobody", nil)
-	mustContain(t, "search nobody", page, "Nobody matches")
+	mustContain(t, "search nobody", page, `data-search="bola ade hs/001 " hidden`, "data-no-match >Nobody matches")
 	_, page, _ = head.do("GET", "/people?tab=staff&q=teach@", nil)
-	mustContain(t, "search staff", page, "Mr Teach")
-	if strings.Contains(page, "head@hilltop.test") {
-		t.Error("staff search showed someone who doesn't match")
+	mustContain(t, "search staff", page, `data-search="mr teach  teach@hilltop.test" >`, `data-search="mrs head  head@hilltop.test" hidden`)
+	if strings.Contains(page, "Search</button>") {
+		t.Error("the search still has a button")
 	}
 
 	// The same new password for staff picked on the People page.
@@ -240,6 +243,65 @@ func TestStandaloneSchool(t *testing.T) {
 	}
 	code, _, _ = guess.do("POST", "/login", url.Values{"as": {"staff"}, "name": {"head@hilltop.test"}, "password": {"a long password"}})
 	expect(t, "too many tries", code, 429)
+
+	// --- Import and export. ---
+	code, _, loc = head.upload("/people/import", url.Values{"tab": {"students"}},
+		"\uFEFFName,Reg Number,Class,PIN\n"+
+			"Chi Obi,hs/010,primary 5,2468\n"+
+			"Dayo Lawal,HS/011,Primary 5,\n"+
+			"No Class,HS/012,Primary 9,\n"+
+			"Bad Pin,HS/013,Primary 5,12\n"+
+			"Twice,hs/010,Primary 5,\n")
+	expect(t, "import students", code, 303)
+	mustContain(t, "import students", loc, "2+added", "0+updated", "3+rows+were+skipped",
+		"row+4", "Primary+9", "row+5", "4+to+8+digits", "row+6", "also+on+row+2")
+	code, _, _ = newBrowser(t, srv.URL).do("POST", "/login", url.Values{"as": {"student"}, "name": {"HS/010"}, "password": {"2468"}})
+	expect(t, "imported PIN", code, 303)
+	// Again: the same people are updated, not added twice.
+	_, _, loc = head.upload("/people/import", url.Values{"tab": {"students"}}, "name,reg_number,class,pin\nChi Obi-Eze,HS/010,Primary 5,\n")
+	mustContain(t, "import again", loc, "0+added", "1+updated")
+	code, _, _ = newBrowser(t, srv.URL).do("POST", "/login", url.Values{"as": {"student"}, "name": {"HS/010"}, "password": {"2468"}})
+	expect(t, "empty PIN keeps it", code, 303)
+
+	code, body, _ := head.do("GET", "/people/export?tab=students&q=hs/01", nil)
+	expect(t, "export students", code, 200)
+	if body != "name,reg_number,class,pin\nChi Obi-Eze,HS/010,Primary 5,\nDayo Lawal,HS/011,Primary 5,\n" {
+		t.Errorf("students export:\n%s", body)
+	}
+
+	_, _, loc = head.upload("/people/import", url.Values{"tab": {"staff"}},
+		"name,email,role,branches,password\nMs Office,office@hilltop.test,administrative,,office-pass-1\nMr X,x@hilltop.test,cook,,\n")
+	mustContain(t, "import staff", loc, "1+added", "role+is+teacher")
+	code, _, _ = newBrowser(t, srv.URL).do("POST", "/login", url.Values{"as": {"staff"}, "name": {"office@hilltop.test"}, "password": {"office-pass-1"}})
+	expect(t, "imported password", code, 303)
+	_, body, _ = head.do("GET", "/people/export?tab=staff", nil)
+	mustContain(t, "export staff", body, "name,email,role,branches,password\n", "Ms Office,office@hilltop.test,administrative,Main,\n", "Mrs Head,head@hilltop.test,administrator,")
+	code, _, _ = teach.do("GET", "/people/export?tab=staff", nil)
+	expect(t, "teachers can't export people", code, 403)
+}
+
+// upload posts a CSV file as the "file" field, with other fields.
+func (b *browser) upload(path string, fields url.Values, csvText string) (int, string, string) {
+	b.t.Helper()
+	var body strings.Builder
+	mw := multipart.NewWriter(&body)
+	for k, vs := range fields {
+		for _, v := range vs {
+			mw.WriteField(k, v)
+		}
+	}
+	fw, _ := mw.CreateFormFile("file", "people.csv")
+	io.WriteString(fw, csvText)
+	mw.Close()
+	req, _ := http.NewRequest(http.MethodPost, b.base+path, strings.NewReader(body.String()))
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	res, err := b.client.Do(req)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	out, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(out), res.Header.Get("Location")
 }
 
 // With Penlumen School: everyone synced can sign in to AMS with a PIN or

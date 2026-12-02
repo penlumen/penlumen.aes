@@ -172,6 +172,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /people/{id}", s.admin(s.savePerson))
 	mux.HandleFunc("POST /people/{id}/password", s.admin(s.setPassword))
 	mux.HandleFunc("POST /people/pins", s.admin(s.setPins))
+	mux.HandleFunc("GET /people/export", s.admin(s.exportPeople))
+	mux.HandleFunc("POST /people/import", s.admin(s.importPeople))
 	mux.HandleFunc("POST /people/passwords", s.admin(s.setPasswords))
 	mux.HandleFunc("POST /people/{id}/delete", s.admin(s.removePerson))
 	mux.HandleFunc("POST /classes", s.admin(s.saveClass))
@@ -513,6 +515,7 @@ func (s *Server) funcs() template.FuncMap {
 		"list":     func(v ...string) []string { return v },
 		"title":    func(s string) string { return strings.ToUpper(s[:1]) + s[1:] },
 		"upper":    strings.ToUpper,
+		"lower":    strings.ToLower,
 		"join":     strings.Join,
 		"contains": contains,
 		"dict": func(pairs ...any) (map[string]any, error) {

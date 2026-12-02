@@ -2,8 +2,29 @@
 {{template "staff-start" .}}
   <div class="flex flex-wrap items-end justify-between gap-4">
     {{template "page-title" (dict "Title" "People" "Sub" (or (and .Portal "Students and staff can sign in here with an AMS PIN or password, whether or not Penlumen School is up. Those from Penlumen School change there.") "Students and staff who sign in to Exams, with the classes and terms they belong to."))}}
-    {{if eq .Tab "students"}}<a class="btn btn-primary" href="/people/new{{with .ClassFilter}}?class={{.}}{{end}}">{{template "i-plus"}}Add student</a>{{end}}
-    {{if eq .Tab "staff"}}<a class="btn btn-primary" href="/people/new?role=staff">{{template "i-plus"}}Add staff</a>{{end}}
+    {{if or (eq .Tab "students") (eq .Tab "staff")}}
+    <div class="flex flex-wrap items-start gap-2">
+      <a class="btn btn-outline" href="/people/export?tab={{.Tab}}{{with .ClassFilter}}&amp;class={{.}}{{end}}{{with .Search}}&amp;q={{.}}{{end}}" data-export download>{{template "i-download"}}Export CSV</a>
+      <details class="group relative">
+        <summary class="btn btn-outline list-none [&::-webkit-details-marker]:hidden">{{template "i-upload"}}Import CSV</summary>
+        <form class="card absolute right-0 z-10 mt-2 flex w-80 flex-col gap-3 p-4 shadow-lg" method="post" action="/people/import" enctype="multipart/form-data">
+          <input type="hidden" name="tab" value="{{.Tab}}">
+          <input type="hidden" name="class" value="{{.ClassFilter}}">
+          <input type="hidden" name="q" value="{{.Search}}" data-search-copy>
+          {{if eq .Tab "students"}}
+          <p class="text-sm text-fg-2">Columns: <strong>name, reg_number, class, pin</strong>. Classes must already exist. Export first to get the layout.</p>
+          {{else}}
+          <p class="text-sm text-fg-2">Columns: <strong>name, email, role, branches, password</strong>. Role is teacher, administrative or administrator; blank branches means every branch. Export first to get the layout.</p>
+          {{end}}
+          <p class="text-xs text-muted">Someone already here (same {{if eq .Tab "students"}}reg number{{else}}email{{end}}) is updated, not added twice. An empty {{if eq .Tab "students"}}PIN{{else}}password{{end}} keeps the one they have. People from Penlumen School only take a new {{if eq .Tab "students"}}PIN{{else}}password{{end}}.</p>
+          <input class="text-sm file:mr-3 file:rounded-md file:border file:border-line file:bg-card file:px-3 file:py-1.5 file:text-sm" type="file" name="file" accept=".csv,text/csv" required>
+          <button class="btn btn-primary btn-sm" type="submit">Import</button>
+        </form>
+      </details>
+      {{if eq .Tab "students"}}<a class="btn btn-primary" href="/people/new{{with .ClassFilter}}?class={{.}}{{end}}">{{template "i-plus"}}Add student</a>{{end}}
+      {{if eq .Tab "staff"}}<a class="btn btn-primary" href="/people/new?role=staff">{{template "i-plus"}}Add staff</a>{{end}}
+    </div>
+    {{end}}
   </div>
 
   {{if .Portal}}
@@ -28,7 +49,7 @@
     <form class="flex flex-wrap items-center gap-2" method="get" action="/people" role="search">
       <input type="hidden" name="tab" value="{{.Tab}}">
       <label class="sr-only" for="people-search">Search</label>
-      <input class="input w-full max-w-xs" id="people-search" type="search" name="q" value="{{.Search}}" placeholder="{{if $students}}Search name or reg number{{else}}Search name or email{{end}}">
+      <input class="input w-full max-w-xs" id="people-search" type="search" name="q" value="{{.Search}}" placeholder="{{if $students}}Search name or reg number{{else}}Search name or email{{end}}" autocomplete="off" data-people-search>
       {{if $students}}
       <label class="sr-only" for="class">Class</label>
       <select class="input w-auto" id="class" name="class" onchange="this.form.submit()">
@@ -36,14 +57,12 @@
         {{range .Classes}}<option value="{{.UUID}}" {{if eq .UUID $.ClassFilter}}selected{{end}}>{{.Name}}</option>{{end}}
       </select>
       {{end}}
-      <button class="btn btn-outline" type="submit">Search</button>
-      {{if .Search}}<a class="btn btn-ghost" href="/people?tab={{.Tab}}{{with .ClassFilter}}&amp;class={{.}}{{end}}">Clear</a>{{end}}
     </form>
     {{if .People}}
     <!-- People picked below get the same {{if $students}}PIN{{else}}password{{end}}. -->
     <form id="bulk-pin" class="hidden flex-wrap items-center gap-2 rounded-[10px] border border-line bg-soft px-4 py-2.5 text-sm" method="post" action="{{if $students}}/people/pins{{else}}/people/passwords{{end}}" data-bulk-pin>
       <input type="hidden" name="class" value="{{.ClassFilter}}">
-      <input type="hidden" name="q" value="{{.Search}}">
+      <input type="hidden" name="q" value="{{.Search}}" data-search-copy>
       <span class="font-medium"><span data-picked>0</span> selected</span>
       {{if $students}}
       <label class="sr-only" for="bulk-pin-value">PIN for the selected students</label>
@@ -65,7 +84,7 @@
           </thead>
           <tbody class="divide-y divide-line [&_td]:px-4 [&_td]:py-3">
             {{range .People}}
-            <tr class="hover:bg-soft {{if not .Active}}text-muted{{end}}">
+            <tr class="hover:bg-soft {{if not .Active}}text-muted{{end}}" data-search="{{lower .Name}} {{lower .RegNumber}} {{lower .Email}}" {{if .Hidden}}hidden{{end}}>
               <td><input class="size-4 accent-primary align-middle" type="checkbox" name="{{if $students}}student{{else}}person{{end}}" value="{{.UUID}}" form="bulk-pin" aria-label="Select {{.Name}}" data-pick></td>
               <td><a class="font-medium text-fg no-underline hover:text-primary" href="/people/{{.UUID}}">{{.Name}}</a>
                 <div class="text-xs text-muted">{{if .IsStudent}}{{upper .RegNumber}}{{else}}{{.Email}}{{end}}</div></td>
@@ -78,24 +97,57 @@
           </tbody>
         </table>
       </div>
+      <p class="p-5 text-muted" data-no-match {{if .Shown}}hidden{{end}}>Nobody matches “<span data-search-text>{{.Search}}</span>”.</p>
     </section>
     <script>
-      // Shows the PIN / password bar while people are picked, and "select all".
+      // Shows the PIN / password bar while people are picked, and "select all"
+      // (of those the search shows).
       (function () {
         var bar = document.querySelector("[data-bulk-pin]");
         var all = document.querySelector("[data-pick-all]");
         var boxes = Array.prototype.slice.call(document.querySelectorAll("[data-pick]"));
+        function shown() { return boxes.filter(function (b) { return !b.closest("tr").hidden; }); }
         function update() {
           var n = boxes.filter(function (b) { return b.checked; }).length;
+          var visible = shown().length;
           bar.querySelector("[data-picked]").textContent = n;
           bar.classList.toggle("hidden", n === 0);
           bar.classList.toggle("flex", n > 0);
-          all.checked = n > 0 && n === boxes.length;
-          all.indeterminate = n > 0 && n < boxes.length;
+          all.checked = n > 0 && n === visible;
+          all.indeterminate = n > 0 && n < visible;
         }
         boxes.forEach(function (b) { b.addEventListener("change", update); });
         all.addEventListener("change", function () {
-          boxes.forEach(function (b) { b.checked = all.checked; });
+          shown().forEach(function (b) { b.checked = all.checked; });
+          update();
+        });
+
+        // Search as you type: hides the rows that don't match, and keeps the
+        // address, export link and forms in step.
+        var search = document.querySelector("[data-people-search]");
+        var rows = Array.prototype.slice.call(document.querySelectorAll("tr[data-search]"));
+        var none = document.querySelector("[data-no-match]");
+        var exportLink = document.querySelector("[data-export]");
+        search.form.addEventListener("submit", function (e) { e.preventDefault(); });
+        search.addEventListener("input", function () {
+          var q = search.value.trim().toLowerCase();
+          var visible = 0;
+          rows.forEach(function (row) {
+            var hit = q === "" || row.dataset.search.indexOf(q) !== -1;
+            row.hidden = !hit;
+            if (hit) { visible++; } else { row.querySelector("[data-pick]").checked = false; }
+          });
+          none.hidden = visible > 0;
+          none.querySelector("[data-search-text]").textContent = search.value.trim();
+          document.querySelectorAll("[data-search-copy]").forEach(function (i) { i.value = search.value.trim(); });
+          var url = new URL(location.href);
+          var link = new URL(exportLink.href);
+          [url, link].forEach(function (u) {
+            if (q) { u.searchParams.set("q", search.value.trim()); } else { u.searchParams.delete("q"); }
+          });
+          url.searchParams.delete("notice");
+          history.replaceState(null, "", url);
+          exportLink.href = link;
           update();
         });
         bar.querySelector("[data-clear]").addEventListener("click", function () {
