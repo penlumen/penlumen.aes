@@ -173,7 +173,7 @@ func TestStandaloneSchool(t *testing.T) {
 	}
 
 	// The same new password for staff picked on the People page.
-	resetID := regexp.MustCompile(`name="person" value="([0-9a-f-]{36})"`).FindStringSubmatch(page)[1]
+	resetID := regexp.MustCompile(`name="person" value="([0-9a-f-]{36})" form="bulk-pin" aria-label="Select Mr Teach"`).FindStringSubmatch(page)[1]
 	_, _, loc = head.do("POST", "/people/passwords", url.Values{"person": {resetID}, "password": {"short"}})
 	mustContain(t, "short password", loc, "at+least+8")
 	_, _, loc = head.do("POST", "/people/passwords", url.Values{"person": {resetID}, "password": {"fresh-start-9"}})

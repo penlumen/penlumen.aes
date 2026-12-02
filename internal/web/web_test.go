@@ -183,7 +183,10 @@ func newHarness(t *testing.T) *harness {
 	if pool.Dialect == db.Postgres {
 		// Tests share the database: start without earlier tests' assessments
 		// or sign-ins (a recorded sign-in would sign out the test's users).
-		for _, q := range []string{`TRUNCATE assessments CASCADE`, `TRUNCATE sessions`} {
+		// People added in AMS by earlier tests go too (Penlumen School's are
+		// synced again below).
+		for _, q := range []string{`TRUNCATE assessments CASCADE`, `TRUNCATE sessions`,
+			`DELETE FROM students WHERE source = 'local'`, `DELETE FROM users WHERE source = 'local'`} {
 			if _, err := pool.ExecContext(ctx, q); err != nil {
 				t.Fatal(err)
 			}
