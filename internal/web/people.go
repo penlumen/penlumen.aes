@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"math/big"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/penlumen/penlumen.ams/internal/auth"
@@ -22,7 +21,8 @@ import (
 
 type personRow struct {
 	store.Person
-	Class string
+	Class  string
+	Branch string // its branch(es), shown when the school has more than one
 	// Hidden: not matching the search. Every row is on the page, so the
 	// search box can filter them as you type.
 	Hidden bool
@@ -51,6 +51,17 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request, user *auth.U
 		names[c.UUID] = c.Name
 	}
 	class := r.URL.Query().Get("class")
+	// The branch filter narrows the people and the class list.
+	branch, classBranch := pickBranch(r.URL.Query().Get("branch"), school.Branches), classBranches(classes)
+	if branch != "" && class != "" && classBranch[class] != branch {
+		class = ""
+	}
+	var classChoices []store.Class
+	for _, c := range classes {
+		if branch == "" || c.BranchUUID == branch {
+			classChoices = append(classChoices, c)
+		}
+	}
 	staff, err := s.store.People(ctx, false, "")
 	if err != nil {
 		s.failErr(w, r, err)
@@ -66,6 +77,7 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request, user *auth.U
 	}
 	data := map[string]any{
 		"Tab": tab, "ClassFilter": class, "Classes": classes, "Branches": school.Branches,
+		"BranchFilter": branch, "ClassChoices": classChoices, "MultiBranch": len(school.Branches) > 1,
 		"Staff": activeStaff, "StaffNames": staffNames,
 		"BranchNames": branchNames(school.Branches), "Section": "people",
 		"Notice": r.URL.Query().Get("notice"), "Portal": s.school != nil,
@@ -84,12 +96,17 @@ func (s *Server) peoplePage(w http.ResponseWriter, r *http.Request, user *auth.U
 		q := r.URL.Query().Get("q")
 		var rows []personRow
 		shown := 0
+		bnames := branchNames(school.Branches)
 		for _, p := range people {
+			if !inBranch(p, branch, classBranch) {
+				continue
+			}
 			hit := matches(p, q)
 			if hit {
 				shown++
 			}
-			rows = append(rows, personRow{Person: p, Class: names[p.ClassUUID], Hidden: !hit})
+			rows = append(rows, personRow{Person: p, Class: names[p.ClassUUID],
+				Branch: branchLabel(p, classBranch, bnames), Hidden: !hit})
 		}
 		data["People"] = rows
 		data["Shown"] = shown
@@ -368,13 +385,7 @@ func (s *Server) setPins(w http.ResponseWriter, r *http.Request, user *auth.User
 		s.fail(w, r, http.StatusBadRequest, "That form couldn't be read.")
 		return
 	}
-	backTo := "/people?tab=students"
-	if c := r.PostFormValue("class"); c != "" {
-		backTo += "&class=" + url.QueryEscape(c)
-	}
-	if q := r.PostFormValue("q"); q != "" {
-		backTo += "&q=" + url.QueryEscape(q)
-	}
+	backTo := peopleBack("students", r.PostFormValue("branch"), r.PostFormValue("class"), r.PostFormValue("q"))
 	pin := strings.TrimSpace(r.PostFormValue("pin"))
 	if !pinPattern.MatchString(pin) {
 		back(w, r, backTo, "A PIN is 4 to 8 digits. No PINs were changed.")
@@ -419,10 +430,7 @@ func (s *Server) setPasswords(w http.ResponseWriter, r *http.Request, user *auth
 		s.fail(w, r, http.StatusBadRequest, "That form couldn't be read.")
 		return
 	}
-	backTo := "/people?tab=staff"
-	if q := r.PostFormValue("q"); q != "" {
-		backTo += "&q=" + url.QueryEscape(q)
-	}
+	backTo := peopleBack("staff", r.PostFormValue("branch"), "", r.PostFormValue("q"))
 	password := r.PostFormValue("password")
 	if len(password) < MinPassword {
 		back(w, r, backTo, fmt.Sprintf("Use at least %d characters. No passwords were changed.", MinPassword))
@@ -473,7 +481,11 @@ func (s *Server) removePerson(w http.ResponseWriter, r *http.Request, user *auth
 		return
 	}
 	slog.Info("person removed", "person", p.UUID, "by", user.Sub)
-	back(w, r, "/people?tab="+tabFor(p.Role), p.Name+" removed. Their past exams are kept.")
+	backTo := "/people?tab=" + tabFor(p.Role)
+	if r.PostFormValue("from") == "list" {
+		backTo = peopleBack(tabFor(p.Role), r.PostFormValue("branch"), r.PostFormValue("class"), r.PostFormValue("q"))
+	}
+	back(w, r, backTo, p.Name+" removed. Their past exams are kept.")
 }
 
 // ---------- Classes and terms ----------
@@ -671,4 +683,58 @@ func (s *Server) syncNow(w http.ResponseWriter, r *http.Request, user *auth.User
 		return
 	}
 	back(w, r, "/people", "Up to date with Penlumen School.")
+}
+
+// removePeople deletes the people picked on the People page. Only those
+// added in Exams can go (Penlumen School's come back at the next sync), and
+// never yourself. Past exams and marks are kept.
+func (s *Server) removePeople(w http.ResponseWriter, r *http.Request, user *auth.User) {
+	ctx := r.Context()
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, http.StatusBadRequest, "That form couldn't be read.")
+		return
+	}
+	tab := "staff"
+	picked := r.PostForm["person"]
+	if ids := r.PostForm["student"]; len(ids) > 0 {
+		tab, picked = "students", ids
+	}
+	backTo := peopleBack(tab, r.PostFormValue("branch"), r.PostFormValue("class"), r.PostFormValue("q"))
+	if len(picked) == 0 || len(picked) > 1000 {
+		back(w, r, backTo, "Pick between 1 and 1000 people.")
+		return
+	}
+	removed, synced, self := 0, 0, false
+	for _, id := range picked {
+		p, err := s.store.Person(ctx, id)
+		switch {
+		case err != nil:
+			continue
+		case p.UUID == user.Sub:
+			self = true
+			continue
+		case p.Source != store.SourceLocal:
+			synced++
+			continue
+		}
+		if err := s.store.RemovePerson(ctx, p.UUID); err != nil {
+			s.failErr(w, r, err)
+			return
+		}
+		removed++
+	}
+	slog.Info("people removed", "removed", removed, "by", user.Sub)
+	notice := fmt.Sprintf("Removed %d %s.", removed, plural(removed, "person", "people"))
+	if removed > 0 && tab == "students" {
+		notice = fmt.Sprintf("Removed %d %s. Their past exams and marks are kept.", removed, plural(removed, "student", "students"))
+	} else if tab == "students" {
+		notice = "Removed 0 students."
+	}
+	if synced > 0 {
+		notice += fmt.Sprintf(" %d from Penlumen School %s kept: remove them there.", synced, plural(synced, "was", "were"))
+	}
+	if self {
+		notice += " You can't remove yourself."
+	}
+	back(w, r, backTo, notice)
 }

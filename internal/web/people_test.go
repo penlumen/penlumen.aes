@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -314,7 +315,7 @@ func TestPenlumenSchoolPeopleAndOutages(t *testing.T) {
 	// Synced people show as from Penlumen School; their details can't be
 	// changed here, but their AMS PIN can be set.
 	_, page, _ := h.do(&head, "GET", "/people?tab=students", nil)
-	mustContain(t, "students", page, "Amina Okafor", "PLS/1042", "Penlumen School", "No PIN yet")
+	mustContain(t, "students", page, "Amina Okafor", "PLS/1042", `title="From Penlumen School (SMS)">SMS</span>`, "No PIN yet")
 	code, _, _ := h.do(&head, "POST", "/people/"+amina.Sub, url.Values{"name": {"Changed"}, "reg_number": {"X"}, "class": {"class-2a"}})
 	expect(t, "edit a synced student", code, 409)
 	_, page, _ = h.do(&head, "POST", "/people/"+amina.Sub+"/password", url.Values{"password": {"2468"}})
@@ -360,4 +361,117 @@ func TestPenlumenSchoolPeopleAndOutages(t *testing.T) {
 	if strings.Contains(page, "Tobi Adeyemi") {
 		t.Error("Tobi is still signed in after Penlumen School removed him")
 	}
+}
+
+// With more than one branch, People shows each person's branch and can be
+// narrowed to one; export and import follow it.
+func TestPeopleByBranch(t *testing.T) {
+	h := newHarness(t)
+	head := auth.User{Sub: "admin-1", Name: "Mr Head", Role: "admin", SchoolUUID: "school-1", BranchUUIDs: []string{"branch-1"}}
+
+	// One branch: no branch column or filter.
+	_, page, _ := h.do(&head, "GET", "/people?tab=students", nil)
+	mustNotContain(t, "one branch", page, "<th>Branch</th>", "Every branch")
+
+	h.school.mu.Lock()
+	h.school.secondBranch = true
+	h.school.mu.Unlock()
+	code, _, _ := h.do(&head, "POST", "/sync", url.Values{})
+	expect(t, "sync", code, 303)
+	_, page, _ = h.do(&head, "POST", "/people", url.Values{"role": {"student"}, "name": {"Kemi Ola"}, "reg_number": {"IK/001"}, "class": {"class-ik-2a"}, "password": {"1357"}})
+	mustContain(t, "added in Ikeja", page, "Kemi Ola")
+
+	_, page, _ = h.do(&head, "GET", "/people?tab=students", nil)
+	mustContain(t, "every branch", page, "<th>Branch</th>", "Every branch", "Amina Okafor", "Kemi Ola",
+		"<td>Main</td>", "<td>Ikeja</td>", ">JSS 2A · Main</option>", ">JSS 2A · Ikeja</option>")
+	_, page, _ = h.do(&head, "GET", "/people?tab=students&branch=branch-2", nil)
+	mustContain(t, "Ikeja only", page, "Kemi Ola", `value="branch-2" selected`, ">JSS 2A</option>", "&amp;branch=branch-2")
+	mustNotContain(t, "Ikeja only", page, "Amina Okafor", "JSS 2B", "· Main")
+	// A class from another branch is dropped from the filter.
+	_, page, _ = h.do(&head, "GET", "/people?tab=students&branch=branch-2&class=class-2a", nil)
+	mustContain(t, "other branch's class", page, "Kemi Ola")
+	_, page, _ = h.do(&head, "GET", "/people?tab=staff", nil)
+	mustContain(t, "staff branches", page, "<td>Main</td>")
+
+	_, body, _ := h.do(&head, "GET", "/people/export?tab=students&branch=branch-2", nil)
+	mustContain(t, "export Ikeja", body, "Kemi Ola,IK/001,JSS 2A,\n")
+	mustNotContain(t, "export Ikeja", body, "Amina")
+
+	// JSS 2A is in both branches: import needs the branch picked.
+	csvText := "name,reg_number,class,pin\nSeun Ade,IK/002,JSS 2A,2468\n"
+	_, _, loc := h.upload(&head, "/people/import", csvText, url.Values{"tab": {"students"}})
+	mustContain(t, "ambiguous class", loc, "more+than+one+branch")
+	_, _, loc = h.upload(&head, "/people/import", csvText, url.Values{"tab": {"students"}, "branch": {"branch-2"}})
+	mustContain(t, "import into Ikeja", loc, "1+added", "branch=branch-2")
+	_, page, _ = h.do(&head, "GET", "/people?tab=students&branch=branch-2", nil)
+	mustContain(t, "imported into Ikeja", page, "Seun Ade")
+
+	// The bulk PIN form keeps the branch.
+	_, _, loc = h.do(&head, "POST", "/people/pins", url.Values{"branch": {"branch-2"}, "pin": {"1"}, "student": {"x"}})
+	mustContain(t, "bulk keeps branch", loc, "branch=branch-2")
+}
+
+// People added here can be removed one at a time or picked together;
+// Penlumen School's stay, and so does the person removing them.
+func TestRemovePeople(t *testing.T) {
+	h := newHarness(t)
+	head := auth.User{Sub: "admin-1", Name: "Mr Head", Role: "admin", SchoolUUID: "school-1", BranchUUIDs: []string{"branch-1"}}
+	idOf := func(name string) string {
+		_, page, _ := h.do(&head, "GET", "/people?tab=students", nil)
+		m := regexp.MustCompile(`href="/people/([0-9a-f-]{36})">` + name).FindStringSubmatch(page)
+		if m == nil {
+			t.Fatalf("no %s in the list", name)
+		}
+		return m[1]
+	}
+	for i, name := range []string{"Kemi Ola", "Seun Ade", "Bayo Eze"} {
+		h.do(&head, "POST", "/people", url.Values{"role": {"student"}, "name": {name}, "reg_number": {fmt.Sprintf("LOC/%d", i)}, "class": {"class-2a"}, "password": {"1357"}})
+	}
+	kemi, seun, bayo := idOf("Kemi Ola"), idOf("Seun Ade"), idOf("Bayo Eze")
+
+	// Each row added here has a remove button; Penlumen School's don't.
+	_, page, _ := h.do(&head, "GET", "/people?tab=students", nil)
+	mustContain(t, "row remove", page, `action="/people/`+kemi+`/delete"`, `formaction="/people/delete"`)
+	mustNotContain(t, "synced row", page, `action="/people/student-1/delete"`)
+
+	// One from the list goes back to the same filtered list.
+	_, _, loc := h.do(&head, "POST", "/people/"+kemi+"/delete", url.Values{"from": {"list"}, "class": {"class-2a"}, "q": {"ola"}})
+	mustContain(t, "row removed", loc, "class=class-2a", "q=ola", "Kemi+Ola+removed")
+
+	// Several at once: Penlumen School's Amina is kept.
+	_, _, loc = h.do(&head, "POST", "/people/delete", url.Values{"student": {seun, bayo, "student-1"}, "class": {"class-2a"}})
+	mustContain(t, "bulk removed", loc, "Removed+2+students", "1+from+Penlumen+School+was+kept", "class=class-2a")
+	_, page, _ = h.do(&head, "GET", "/people?tab=students", nil)
+	mustContain(t, "after removing", page, "Amina Okafor")
+	mustNotContain(t, "after removing", page, "Kemi Ola", "Seun Ade", "Bayo Eze")
+
+	// Staff: never yourself.
+	_, _, loc = h.do(&head, "POST", "/people/delete", url.Values{"person": {head.Sub}})
+	mustContain(t, "self", loc, "Removed+0+people", "can%27t+remove+yourself")
+	code, _, _ := h.do(&teacher, "POST", "/people/delete", url.Values{"person": {"office-1"}})
+	expect(t, "teachers can't remove people", code, 403)
+}
+
+// With more than one branch, the new-assessment form offers a branch, and a
+// class must be in it.
+func TestAssessmentFormBranch(t *testing.T) {
+	h := newHarness(t)
+	head := auth.User{Sub: "admin-1", Name: "Mr Head", Role: "admin", SchoolUUID: "school-1", BranchUUIDs: []string{"branch-1", "branch-2"}}
+
+	_, page, _ := h.do(&head, "GET", "/assessments/new", nil)
+	mustNotContain(t, "one branch", page, `name="branch"`)
+	mustContain(t, "placeholders for CA", page, `placeholder="e.g. 40" data-kind-hint`)
+
+	h.school.mu.Lock()
+	h.school.secondBranch = true
+	h.school.mu.Unlock()
+	h.do(&head, "POST", "/sync", url.Values{})
+	_, page, _ = h.do(&head, "GET", "/assessments/new", nil)
+	mustContain(t, "branch choice", page, `name="branch" data-branch`, `<option value="branch-2" >Ikeja</option>`,
+		`value="class-ik-2a" data-branch="branch-2" data-name="JSS 2A"`)
+
+	code, page, _ := h.do(&head, "POST", "/assessments", url.Values{"title": {"Test"}, "kind": {"exam"},
+		"branch": {"branch-2"}, "class": {"class-2a"}, "subject": {"Mathematics"}})
+	expect(t, "class from another branch", code, 422)
+	mustContain(t, "class from another branch", page, "JSS 2A isn&#39;t in Ikeja", `value="branch-2" selected`, `placeholder="e.g. 60"`)
 }

@@ -17,7 +17,11 @@ type Progress struct {
 	Noise      int  // times talking or noise was heard
 	DevicesOff int  // times the camera, microphone or screen sharing stopped
 	Snapshots  int  // photos taken
+	Recordings int  // sound clips kept
 	Monitored  bool // camera, microphone and screen came on at least once
+	// Sharing: camera, microphone and screen are on now (the latest of
+	// "on" and "off" the exam screen reported was "on").
+	Sharing bool
 }
 
 func (s *Store) Progress(ctx context.Context, assessmentID string) ([]Progress, error) {
@@ -31,7 +35,11 @@ func (s *Store) Progress(ctx context.Context, assessmentID string) ([]Progress, 
 		  (SELECT count(*) FROM monitoring e WHERE e.attempt_id = t.id
 		     AND e.kind IN ('camera_off', 'mic_off', 'screen_off')),
 		  (SELECT count(*) FROM snapshots n WHERE n.attempt_id = t.id),
-		  EXISTS (SELECT 1 FROM monitoring e WHERE e.attempt_id = t.id AND e.kind = 'monitoring_on')
+		  (SELECT count(*) FROM recordings n WHERE n.attempt_id = t.id),
+		  EXISTS (SELECT 1 FROM monitoring e WHERE e.attempt_id = t.id AND e.kind = 'monitoring_on'),
+		  coalesce((SELECT e.kind FROM monitoring e WHERE e.attempt_id = t.id
+		     AND e.kind IN ('monitoring_on', 'camera_off', 'mic_off', 'screen_off')
+		     ORDER BY e.id DESC LIMIT 1), '')
 		FROM attempts t WHERE t.assessment_id = $1`, assessmentID)
 	if err != nil {
 		return nil, err
@@ -40,11 +48,13 @@ func (s *Store) Progress(ctx context.Context, assessmentID string) ([]Progress, 
 	var out []Progress
 	for rows.Next() {
 		var p Progress
+		var latest string
 		fields := append(attemptFields(&p.Attempt), &p.Answered, sqlTime{&p.LastSaved}, &p.LeftPage,
-			&p.Noise, &p.DevicesOff, &p.Snapshots, &p.Monitored)
+			&p.Noise, &p.DevicesOff, &p.Snapshots, &p.Recordings, &p.Monitored, &latest)
 		if err := rows.Scan(fields...); err != nil {
 			return nil, err
 		}
+		p.Sharing = latest == "monitoring_on"
 		out = append(out, p)
 	}
 	return out, rows.Err()
@@ -115,6 +125,7 @@ func (s *Store) ResetAttempt(ctx context.Context, attemptID string, deadline tim
 		`DELETE FROM responses WHERE attempt_id = $1`,
 		`DELETE FROM monitoring WHERE attempt_id = $1`,
 		`DELETE FROM snapshots WHERE attempt_id = $1`,
+		`DELETE FROM recordings WHERE attempt_id = $1`,
 	} {
 		if _, err := c.exec(ctx, q, attemptID); err != nil {
 			return err

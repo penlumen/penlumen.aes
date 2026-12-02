@@ -1,10 +1,11 @@
 // Camera, sound and screen monitoring, for exams that turn it on.
 //
-// Everything runs on the student's computer. Nothing is recorded: the
-// camera and screen are only turned into a photo when something looks
-// wrong (leaving the page, talking or noise, a device being turned off),
-// plus one photo of the student when they first start. Sound is only
-// measured for loudness; it is never saved or sent.
+// Everything runs on the student's computer. The camera and screen are only
+// turned into a photo when something looks wrong (leaving the page, talking
+// or noise, a device being turned off), plus one photo of the student when
+// they first start. Sound is measured for loudness, and only when talking or
+// noise is heard is a short recording sent: the few seconds before it (kept
+// in memory, never sent otherwise) and the seconds after.
 (function () {
   "use strict";
 
@@ -16,6 +17,8 @@
   var NOISE_LOUD = 6;          // loud readings in the window that raise an alert
   var NOISE_EVERY = 60000;     // at most one noise alert a minute
   var PHOTO_WIDTH = 640;
+  var SOUND_PIECE = 5000;      // sound kept in memory, in pieces this long
+  var SOUND_AFTER = 15000;     // recorded after talking or noise is heard
 
   function supported() {
     return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && navigator.mediaDevices.getDisplayMedia);
@@ -105,10 +108,83 @@
   var current = null;
   var noiseTimer = null, lastNoise = 0, recent = [];
 
+  // Alerts go one at a time, in order, and wait while the connection is
+  // down: "sharing stopped" then "sharing again" must both arrive, and in
+  // that order, for the monitor to show the right state.
+  var unsent = [], sending = false;
   function event(kind) {
-    return fetch("/attempts/" + attempt + "/ping?event=" + kind, {
+    unsent.push(kind);
+    sendEvents();
+  }
+  function sendEvents() {
+    if (sending || unsent.length === 0) return;
+    sending = true;
+    fetch("/attempts/" + attempt + "/ping?event=" + unsent[0], {
       method: "POST", credentials: "same-origin", keepalive: true, headers: { "Accept": "application/json" }
+    }).then(function (res) {
+      sending = false;
+      if (res.status < 500) { unsent.shift(); sendEvents(); }
+    }).catch(function () { sending = false; });
+  }
+  window.addEventListener("online", sendEvents);
+  setInterval(sendEvents, 10000);
+
+  // ---------- Sound recordings ----------
+
+  // The sound is recorded in short pieces, each a whole file; only the last
+  // one is kept, in memory. When talking or noise is heard, that piece (the
+  // seconds before) and the current one, carried on for SOUND_AFTER, are
+  // sent.
+  var recorder = null, soundBefore = null;
+  function recordingOptions() {
+    var types = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+    for (var i = 0; i < types.length; i++) {
+      if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(types[i])) {
+        return { mimeType: types[i], audioBitsPerSecond: 32000 };
+      }
+    }
+    return { audioBitsPerSecond: 32000 };
+  }
+  function sendSound(blob) {
+    if (!blob || !blob.size) return;
+    fetch("/attempts/" + attempt + "/recording?reason=noise", {
+      method: "POST", credentials: "same-origin", body: blob,
+      headers: { "Content-Type": blob.type || "audio/webm", "Accept": "application/json" }
     }).catch(function () {});
+  }
+  function recordSound(stream) {
+    if (!window.MediaRecorder || stream.getAudioTracks().length === 0) return;
+    var audio = new MediaStream(stream.getAudioTracks());
+    soundBefore = null;
+    function piece() {
+      if (!current || current.media !== stream || !live(stream, "audio")) { recorder = null; return; }
+      var r, chunks = [];
+      try { r = new MediaRecorder(audio, recordingOptions()); } catch (e) { recorder = null; return; }
+      r.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      r.onstop = function () {
+        var blob = new Blob(chunks, { type: (r.mimeType || "audio/webm").split(";")[0] });
+        if (r.keep) {
+          sendSound(soundBefore);
+          sendSound(blob);
+          soundBefore = null;
+        } else {
+          soundBefore = blob;
+        }
+        piece();
+      };
+      r.start();
+      recorder = r;
+      r.timer = setTimeout(function () { if (r.state === "recording") r.stop(); }, SOUND_PIECE);
+    }
+    piece();
+  }
+  // keepSound: talking or noise was heard, so this piece is kept and sent.
+  function keepSound() {
+    var r = recorder;
+    if (!r || r.keep || r.state !== "recording") return;
+    r.keep = true;
+    clearTimeout(r.timer);
+    r.timer = setTimeout(function () { if (r.state === "recording") r.stop(); }, SOUND_AFTER);
   }
 
   function photo(video, source, reason) {
@@ -166,6 +242,7 @@
         recent = [];
         event("noise");
         evidence("noise");
+        keepSound();
       }
     }, 200);
   }
@@ -184,6 +261,7 @@
     s.media.getAudioTracks().forEach(function (t) { t.addEventListener("ended", function () { lost("mic_off"); }); });
     s.screen.getVideoTracks().forEach(function (t) { t.addEventListener("ended", function () { lost("screen_off"); }); });
     listenForNoise(s.media);
+    recordSound(s.media);
     event("monitoring_on");
     if (firstTime) {
       firstTime = false;

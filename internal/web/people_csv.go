@@ -9,9 +9,11 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/penlumen/penlumen.ams/internal/auth"
+	"github.com/penlumen/penlumen.ams/internal/sms"
 	"github.com/penlumen/penlumen.ams/internal/store"
 )
 
@@ -33,8 +35,11 @@ var staffColumns = []string{"name", "email", "role", "branches", "password"}
 
 // peopleBack is the People tab (with its class filter and search) to go
 // back to.
-func peopleBack(tab, class, q string) string {
+func peopleBack(tab, branch, class, q string) string {
 	u := "/people?tab=" + tab
+	if branch != "" {
+		u += "&branch=" + url.QueryEscape(branch)
+	}
 	if class != "" {
 		u += "&class=" + url.QueryEscape(class)
 	}
@@ -42,6 +47,58 @@ func peopleBack(tab, class, q string) string {
 		u += "&q=" + url.QueryEscape(q)
 	}
 	return u
+}
+
+// pickBranch is the branch filter, if it names one of the school's
+// branches (and there's more than one).
+func pickBranch(branch string, bs []sms.Branch) string {
+	if len(bs) < 2 {
+		return ""
+	}
+	for _, b := range bs {
+		if b.UUID == branch {
+			return branch
+		}
+	}
+	return ""
+}
+
+// classBranches maps each class to its branch.
+func classBranches(classes []store.Class) map[string]string {
+	out := map[string]string{}
+	for _, c := range classes {
+		out[c.UUID] = c.BranchUUID
+	}
+	return out
+}
+
+// inBranch: a student is in their class's branch; staff are in theirs, or
+// every branch when they have none.
+func inBranch(p store.Person, branch string, classBranch map[string]string) bool {
+	if branch == "" {
+		return true
+	}
+	if p.IsStudent() {
+		return classBranch[p.ClassUUID] == branch
+	}
+	return len(p.BranchUUIDs) == 0 || slices.Contains(p.BranchUUIDs, branch)
+}
+
+// branchLabel names a person's branch(es) for the People list.
+func branchLabel(p store.Person, classBranch, names map[string]string) string {
+	if p.IsStudent() {
+		return names[classBranch[p.ClassUUID]]
+	}
+	var bs []string
+	for _, id := range p.BranchUUIDs {
+		if n := names[id]; n != "" {
+			bs = append(bs, n)
+		}
+	}
+	if len(p.BranchUUIDs) == 0 || len(bs) == len(names) {
+		return "All branches"
+	}
+	return strings.Join(bs, ", ")
 }
 
 // matches is the People page's search: name, reg number or email.
@@ -87,6 +144,7 @@ func (s *Server) exportPeople(w http.ResponseWriter, r *http.Request, user *auth
 	for _, c := range classes {
 		classNames[c.UUID] = c.Name
 	}
+	branch, classBranch := pickBranch(r.URL.Query().Get("branch"), school.Branches), classBranches(classes)
 
 	name := "staff"
 	if students {
@@ -94,6 +152,9 @@ func (s *Server) exportPeople(w http.ResponseWriter, r *http.Request, user *auth
 		if c := classNames[class]; c != "" {
 			name = c + " students"
 		}
+	}
+	if branch != "" {
+		name = branches[branch] + " " + name
 	}
 	sendCSV(w, slug(name)+".csv")
 	cw := csv.NewWriter(w)
@@ -103,7 +164,7 @@ func (s *Server) exportPeople(w http.ResponseWriter, r *http.Request, user *auth
 		cw.Write(staffColumns)
 	}
 	for _, p := range people {
-		if !matches(p, q) {
+		if !matches(p, q) || !inBranch(p, branch, classBranch) {
 			continue
 		}
 		if students {
@@ -173,7 +234,7 @@ func (s *Server) importPeople(w http.ResponseWriter, r *http.Request, user *auth
 	if students {
 		tab = "students"
 	}
-	here := peopleBack(tab, r.PostFormValue("class"), r.PostFormValue("q"))
+	here := peopleBack(tab, r.PostFormValue("branch"), r.PostFormValue("class"), r.PostFormValue("q"))
 	file, _, err := r.FormFile("file")
 	if err != nil {
 		back(w, r, here, "Choose a CSV file to import.")
@@ -213,14 +274,25 @@ func (s *Server) importPeople(w http.ResponseWriter, r *http.Request, user *auth
 		s.failErr(w, r, err)
 		return
 	}
-	classByName := map[string]string{}
-	for _, c := range classes {
-		classByName[strings.ToLower(strings.TrimSpace(c.Name))] = c.UUID
-	}
 	school, err := s.dir.School(ctx)
 	if err != nil {
 		s.failErr(w, r, err)
 		return
+	}
+	// Classes by name: in the branch picked on the page, if one is. Without
+	// one, a name used in more than one branch can't be told apart ("").
+	branch := pickBranch(r.PostFormValue("branch"), school.Branches)
+	classByName := map[string]string{}
+	for _, c := range classes {
+		if branch != "" && c.BranchUUID != branch {
+			continue
+		}
+		key := strings.ToLower(strings.TrimSpace(c.Name))
+		if _, dup := classByName[key]; dup {
+			classByName[key] = ""
+		} else {
+			classByName[key] = c.UUID
+		}
 	}
 	branchByName, allBranches := map[string]string{}, []string{}
 	for _, b := range school.Branches {
@@ -336,7 +408,12 @@ func (s *Server) importPeople(w http.ResponseWriter, r *http.Request, user *auth
 		}
 		if students {
 			cls := get("class")
-			p.ClassUUID = classByName[strings.ToLower(cls)]
+			id, ok := classByName[strings.ToLower(cls)]
+			if ok && id == "" {
+				out.fail(line, fmt.Sprintf("more than one branch has a class called %q; pick the branch on the People page, then import", cls))
+				continue
+			}
+			p.ClassUUID = id
 			if p.ClassUUID == "" {
 				out.fail(line, fmt.Sprintf("there's no class called %q; add it on the Classes tab first", cls))
 				continue

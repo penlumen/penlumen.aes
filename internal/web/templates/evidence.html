@@ -1,11 +1,47 @@
 {{template "head" (printf "%s · %s" .Attempt.StudentName .A.Title)}}
 {{template "staff-start" .}}
   {{template "back" (dict "Href" (printf "/monitor/%s" .A.ID) "Label" (printf "Monitoring · %s · %s" .A.Subject .A.Title))}}
-  <div class="flex flex-col gap-1">
-    <h1 class="text-xl font-semibold">{{.Attempt.StudentName}}</h1>
-    <p class="text-muted">{{.Attempt.RegNumber}} · alerts and photos from this exam · deleted automatically on {{when .DeleteOn}}</p>
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div class="flex flex-col gap-1">
+      <h1 class="text-xl font-semibold">{{.Attempt.StudentName}}</h1>
+      <p class="text-muted">{{.Attempt.RegNumber}} · alerts, photos and sound from this exam · deleted when their score is sent to Penlumen School, or on {{when .DeleteOn}}</p>
+    </div>
+    {{if not .Writing}}
+    <form method="post" action="/monitor/{{.A.ID}}/students/{{.Attempt.ID}}/delete" onsubmit="return confirm('Delete all of {{.Attempt.StudentName}}\'s photos, sound recordings and alerts from this exam? This can\'t be undone.')">
+      <button class="btn btn-outline text-danger" type="submit">{{template "i-trash"}}Delete all evidence</button>
+    </form>
+    {{end}}
   </div>
+  {{template "notice" .Notice}}
 
+  <div data-evidence="/monitor/{{.A.ID}}/students/{{.Attempt.ID}}/live" aria-live="polite">
+    {{template "evidence-list" .}}
+  </div>
+  <script>
+    // New alerts, photos and recordings appear by themselves (every 5 s),
+    // but not while a recording is playing.
+    (function () {
+      var box = document.querySelector("[data-evidence]");
+      var last = box.innerHTML;
+      setInterval(function () {
+        if (document.hidden) return;
+        var playing = Array.prototype.some.call(box.querySelectorAll("audio"), function (a) { return !a.paused; });
+        if (playing) return;
+        fetch(box.dataset.evidence, { credentials: "same-origin" })
+          .then(function (r) { return r.ok ? r.text() : null; })
+          .then(function (html) {
+            if (html === null || html === last) return;
+            last = html;
+            box.innerHTML = html;
+          })
+          .catch(function () {});
+      }, 5000);
+    })();
+  </script>
+{{template "staff-end"}}
+{{template "foot"}}
+
+{{define "evidence-list"}}
   {{if .Items}}
   <ol class="flex flex-col gap-4">
     {{range .Items}}
@@ -14,23 +50,40 @@
         <span class="font-medium">{{.Label}}</span>
         <span class="text-xs text-muted tabular-nums">{{clock .At}}</span>
       </div>
+      {{if .Clips}}
+      <div class="flex flex-col gap-2">
+        {{range .Clips}}
+        <div class="flex flex-wrap items-center gap-3">
+          <audio class="h-9 min-w-0 max-w-full flex-1" controls preload="none" src="/recordings/{{.ID}}" aria-label="Sound recorded at {{clock .TakenAt}}"></audio>
+          <span class="text-xs text-muted tabular-nums">Sound · {{clock .TakenAt}}</span>
+          <form method="post" action="/evidence/recording/{{.ID}}/delete" onsubmit="return confirm('Delete this recording? This can\'t be undone.')">
+            <button class="btn btn-ghost btn-sm text-danger" type="submit" aria-label="Delete the recording from {{clock .TakenAt}}">{{template "i-trash"}}</button>
+          </form>
+        </div>
+        {{end}}
+      </div>
+      {{end}}
       {{if .Photos}}
       <div class="grid gap-3 sm:grid-cols-2">
         {{range .Photos}}
         <figure class="flex flex-col gap-1.5">
           <a href="/snapshots/{{.ID}}" target="_blank" rel="noopener"><img class="w-full rounded-[10px] border border-line bg-black object-contain" src="/snapshots/{{.ID}}" alt="{{if eq .Source "camera"}}Camera photo of the student{{else}}Photo of the student's screen{{end}} at {{clock .TakenAt}}" loading="lazy"></a>
-          <figcaption class="text-xs text-muted">{{if eq .Source "camera"}}Camera{{else}}Screen{{end}} · {{clock .TakenAt}}</figcaption>
+          <figcaption class="flex items-center justify-between gap-2 text-xs text-muted">
+            <span>{{if eq .Source "camera"}}Camera{{else}}Screen{{end}} · {{clock .TakenAt}}</span>
+            <form method="post" action="/evidence/photo/{{.ID}}/delete" onsubmit="return confirm('Delete this photo? This can\'t be undone.')">
+              <button class="btn btn-ghost btn-sm text-danger" type="submit" aria-label="Delete this photo">{{template "i-trash"}}</button>
+            </form>
+          </figcaption>
         </figure>
         {{end}}
       </div>
-      {{else}}
-      <p class="text-[13px] text-muted">No photo with this alert.</p>
+      {{else if not .Clips}}
+      <p class="text-[13px] text-muted">No photo or recording with this alert.</p>
       {{end}}
     </li>
     {{end}}
   </ol>
   {{else}}
-  {{template "empty" "No alerts or photos for this student."}}
+  {{template "empty" "No alerts, photos or recordings for this student."}}
   {{end}}
-{{template "staff-end"}}
-{{template "foot"}}
+{{end}}

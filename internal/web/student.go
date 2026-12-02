@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"math/rand/v2"
 	"net/http"
@@ -378,7 +379,16 @@ func (s *Server) ping(w http.ResponseWriter, r *http.Request, user *auth.User) {
 	var err error
 	switch kind := r.URL.Query().Get("event"); {
 	case kind == "":
-		err = s.store.Seen(r.Context(), at.ID)
+		// The check-in: also tells the exam screen how long is left, so time
+		// an invigilator adds shows without reloading.
+		if err := s.store.Seen(r.Context(), at.ID); err != nil {
+			s.failErr(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		fmt.Fprintf(w, `{"seconds_left":%d,"open":%t}`, max(int(at.Deadline.Sub(s.now()).Seconds()), 0), at.Status == "in_progress")
+		return
 	case kind == "left_page" || kind == "returned":
 		err = s.store.Event(r.Context(), at.ID, kind)
 	case kind == "reloaded":

@@ -208,6 +208,24 @@ func (s *Server) publish(w http.ResponseWriter, r *http.Request, user *auth.User
 		s.failErr(w, r, err)
 		return
 	}
+	// Scores on their reports: the monitoring photos, sound clips and alerts
+	// of those students aren't needed any more.
+	var sent []string
+	for _, o := range result.Results {
+		if o.Status == "saved" {
+			sent = append(sent, o.StudentUUID)
+		}
+	}
+	attempts, err := s.store.SentAttempts(r.Context(), a.ID, sent)
+	if err == nil {
+		var cleared int
+		if cleared, err = s.store.DeleteEvidence(r.Context(), attempts...); err == nil && cleared > 0 {
+			slog.Info("evidence deleted after sending scores", "assessment", a.ID, "students", cleared)
+		}
+	}
+	if err != nil {
+		slog.Error("deleting evidence after sending scores", "assessment", a.ID, "error", err)
+	}
 	http.Redirect(w, r, here, http.StatusSeeOther)
 }
 

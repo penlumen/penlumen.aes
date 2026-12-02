@@ -50,6 +50,8 @@ type fakeSchool struct {
 	down bool
 	// gone are students Penlumen School no longer has.
 	gone map[string]bool
+	// secondBranch adds an Ikeja branch with its own JSS 2A.
+	secondBranch bool
 }
 
 var fakeStudents = []string{
@@ -59,6 +61,15 @@ var fakeStudents = []string{
 	`{"uuid":"student-3","name":"Zainab","reg_number":"PLS/1200","status":"active","branch_uuid":"branch-1","class":{"uuid":"class-3a","name":"JSS 3A"}}`,
 }
 
+func (f *fakeSchool) extraClasses() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.secondBranch {
+		return ""
+	}
+	return `,{"uuid":"class-ik-2a","name":"JSS 2A","branch_uuid":"branch-2","subjects":["Mathematics"],"subject_teachers":[]}`
+}
+
 func (f *fakeSchool) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/oidc/token", func(w http.ResponseWriter, r *http.Request) {
@@ -66,8 +77,14 @@ func (f *fakeSchool) handler() http.Handler {
 		fmt.Fprint(w, `{"access_token":"tok","token_type":"Bearer","expires_in":3600}`)
 	})
 	mux.HandleFunc("GET /api/v1/integrations/v1/school", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":{"uuid":"school-1","name":"Greenfield","theme":{"preset":"forest","primary":"#166534"},
-			"branches":[{"uuid":"branch-1","name":"Main","assessment_max":40,"examination_max":60}]}}`)
+		extra := ""
+		f.mu.Lock()
+		if f.secondBranch {
+			extra = `,{"uuid":"branch-2","name":"Ikeja","assessment_max":40,"examination_max":60}`
+		}
+		f.mu.Unlock()
+		fmt.Fprintf(w, `{"data":{"uuid":"school-1","name":"Greenfield","theme":{"preset":"forest","primary":"#166534"},
+			"branches":[{"uuid":"branch-1","name":"Main","assessment_max":40,"examination_max":60}%s]}}`, extra)
 	})
 	mux.HandleFunc("GET /api/v1/integrations/v1/students", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("page") != "1" {
@@ -96,11 +113,11 @@ func (f *fakeSchool) handler() http.Handler {
 			{"uuid":"admin-1","name":"Mr Head","email":"head@greenfield.test","role":"admin","position":"ADMINISTRATIVE","branch_uuids":["branch-1"]}],"total":3}`)
 	})
 	mux.HandleFunc("GET /api/v1/integrations/v1/classes", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":[
+		fmt.Fprintf(w, `{"data":[
 			{"uuid":"class-2a","name":"JSS 2A","branch_uuid":"branch-1","subjects":["Basic Science","Mathematics"],
 			 "subject_teachers":[{"uuid":"s-1","name":"Basic Science","teacher_uuid":"teacher-1"},{"uuid":"s-2","name":"Mathematics","teacher_uuid":"teacher-1"}]},
 			{"uuid":"class-2b","name":"JSS 2B","branch_uuid":"branch-1","subjects":["Mathematics"],
-			 "subject_teachers":[{"uuid":"s-3","name":"Mathematics","teacher_uuid":null}]}],"total":2}`)
+			 "subject_teachers":[{"uuid":"s-3","name":"Mathematics","teacher_uuid":null}]}%s],"total":2}`, f.extraClasses())
 	})
 	mux.HandleFunc("GET /api/v1/integrations/v1/terms", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"data":[{"uuid":"term-1","branch_uuid":"branch-1","session":"2026/2027","term":"First Term","status":"ACTIVE"}]}`)
@@ -263,6 +280,15 @@ func mustContain(t *testing.T, what, body string, wants ...string) {
 	for _, want := range wants {
 		if !strings.Contains(body, want) {
 			t.Fatalf("%s: missing %q in:\n%s", what, want, body)
+		}
+	}
+}
+
+func mustNotContain(t *testing.T, what, body string, unwanted ...string) {
+	t.Helper()
+	for _, u := range unwanted {
+		if strings.Contains(body, u) {
+			t.Fatalf("%s: unexpected %q in:\n%s", what, u, body)
 		}
 	}
 }

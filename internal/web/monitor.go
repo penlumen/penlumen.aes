@@ -69,12 +69,12 @@ func (s *Server) monitorData(ctx context.Context, a store.Assessment) (map[strin
 	}
 	for _, st := range students {
 		seen[st.UUID] = true
-		rows = append(rows, s.monitorRow(st.Name, st.RegNumber, byStudent[st.UUID], now))
+		rows = append(rows, s.monitorRow(st.Name, st.RegNumber, byStudent[st.UUID], now, a.Settings.Proctoring))
 	}
 	// Anyone who sat it but has since moved class still shows.
 	for i := range progress {
 		if !seen[progress[i].StudentUUID] {
-			rows = append(rows, s.monitorRow(progress[i].StudentName, progress[i].RegNumber, &progress[i], now))
+			rows = append(rows, s.monitorRow(progress[i].StudentName, progress[i].RegNumber, &progress[i], now, a.Settings.Proctoring))
 		}
 	}
 
@@ -105,7 +105,7 @@ func (s *Server) monitorData(ctx context.Context, a store.Assessment) (map[strin
 	}, nil
 }
 
-func (s *Server) monitorRow(name, reg string, p *store.Progress, now time.Time) monitorRow {
+func (s *Server) monitorRow(name, reg string, p *store.Progress, now time.Time, proctored bool) monitorRow {
 	row := monitorRow{Name: name, RegNumber: reg, State: "not_started", Progress: p}
 	if p == nil {
 		return row
@@ -120,7 +120,7 @@ func (s *Server) monitorRow(name, reg string, p *store.Progress, now time.Time) 
 	default:
 		row.State = "offline"
 	}
-	row.Attention = row.State == "offline" || (p.Status == "in_progress" && (p.LeftPage > 0 || p.Noise > 0 || p.DevicesOff > 0))
+	row.Attention = row.State == "offline" || (p.Status == "in_progress" && (p.LeftPage > 0 || p.Noise > 0 || p.DevicesOff > 0 || (proctored && !p.Sharing)))
 	return row
 }
 

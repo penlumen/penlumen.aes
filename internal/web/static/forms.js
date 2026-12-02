@@ -13,6 +13,15 @@
     sebSwitch.addEventListener("change", function () { sebKeys.hidden = !sebSwitch.checked; });
   }
 
+  // The example report marks and minutes follow the type.
+  var kindSel = form.querySelector("[data-kind]");
+  if (kindSel) {
+    kindSel.addEventListener("change", function () {
+      var hint = { ca: "40", exam: "60", both: "100" }[kindSel.value] || "40";
+      form.querySelectorAll("[data-kind-hint]").forEach(function (i) { i.placeholder = "e.g. " + hint; });
+    });
+  }
+
   var byClass = JSON.parse(dataEl.textContent || "{}");
   var classSel = form.querySelector("[data-class]");
   var subjectSel = form.querySelector("[data-subject]");
@@ -24,6 +33,33 @@
     o.textContent = label;
     o.selected = !!selected;
     return o;
+  }
+
+  // Picking a branch offers only its classes (named without the branch).
+  var branchSel = form.querySelector("[data-branch]");
+  function filterClasses() {
+    if (!branchSel) return;
+    var branch = branchSel.value;
+    Array.prototype.forEach.call(classSel.options, function (o) {
+      if (!o.value) return;
+      var other = branch !== "" && o.dataset.branch !== branch;
+      o.hidden = other;
+      o.disabled = other;
+      if (branch !== "") o.textContent = o.dataset.name;
+    });
+    var picked = classSel.selectedOptions[0];
+    if (picked && picked.disabled) {
+      classSel.value = "";
+      classSel.dispatchEvent(new Event("change"));
+    }
+  }
+  if (branchSel) {
+    var fullNames = Array.prototype.map.call(classSel.options, function (o) { return o.textContent; });
+    branchSel.addEventListener("change", function () {
+      Array.prototype.forEach.call(classSel.options, function (o, i) { o.textContent = fullNames[i]; });
+      filterClasses();
+    });
+    filterClasses();
   }
 
   classSel.addEventListener("change", function () {
