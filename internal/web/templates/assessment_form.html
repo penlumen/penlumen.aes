@@ -34,20 +34,30 @@
           {{template "err" index .Form.Errors "title"}}
         </label>
         <label class="field">Type
-          <select class="input" name="kind">
+          <select class="input" name="kind" data-kind>
             <option value="ca" {{if eq .Form.Kind "ca"}}selected{{end}}>Assessment (the CA column)</option>
             <option value="exam" {{if eq .Form.Kind "exam"}}selected{{end}}>Examination (the exam column)</option>
             <option value="both" {{if eq .Form.Kind "both"}}selected{{end}}>CA + Examination (split between both columns)</option>
           </select>
           {{template "err" index .Form.Errors "kind"}}
         </label>
+        {{if .Multi}}
+        <label class="field">Branch
+          <select class="input" name="branch" data-branch>
+            <option value="">Every branch</option>
+            {{$branch := .Form.Branch}}
+            {{range .Choices.BranchList}}<option value="{{.UUID}}" {{if eq .UUID $branch}}selected{{end}}>{{.Name}}</option>{{end}}
+          </select>
+          <span class="hint">Narrows the classes to one branch. Its terms and mark limits apply.</span>
+        </label>
+        {{end}}
         <div class="grid gap-4 sm:grid-cols-2">
           <label class="field">Class
             <select class="input" name="class" data-class>
               <option value="">Choose a class…</option>
               {{$class := .Form.Class}}
               {{$multi := .Multi}}
-              {{range .Choices.Classes}}<option value="{{.UUID}}" {{if eq .UUID $class}}selected{{end}}>{{.Name}}{{if $multi}} · {{.Branch}}{{end}}</option>{{end}}
+              {{range .Choices.Classes}}<option value="{{.UUID}}" data-branch="{{.BranchUUID}}" data-name="{{.Name}}" {{if eq .UUID $class}}selected{{end}}>{{.Name}}{{if $multi}} · {{.Branch}}{{end}}</option>{{end}}
             </select>
             {{template "err" index .Form.Errors "class"}}
             {{if .Choices.MineOnly}}<span class="hint">The classes and subjects you teach.</span>{{end}}
@@ -87,7 +97,7 @@
         </div>
         <div class="grid grid-cols-2 gap-3">
           <label class="field" data-cbt-only {{if eq .Form.Format "written"}}hidden{{end}}>Minutes allowed
-            <input class="input" name="duration" inputmode="numeric" value="{{.Form.Duration}}" placeholder="e.g. 30">
+            <input class="input" name="duration" inputmode="numeric" value="{{.Form.Duration}}" placeholder="e.g. {{template "kind-hint" .Form.Kind}}" data-kind-hint>
             {{template "err" index .Form.Errors "duration"}}
           </label>
           <label class="field" data-written-only {{if ne .Form.Format "written"}}hidden{{end}}>Paper's full marks
@@ -95,7 +105,7 @@
             {{template "err" index .Form.Errors "paper_marks"}}
           </label>
           <label class="field">Report marks
-            <input class="input" name="report_marks" inputmode="decimal" value="{{.Form.ReportMarks}}" placeholder="e.g. 10">
+            <input class="input" name="report_marks" inputmode="decimal" value="{{.Form.ReportMarks}}" placeholder="e.g. {{template "kind-hint" .Form.Kind}}" data-kind-hint>
             {{template "err" index .Form.Errors "report_marks"}}
           </label>
         </div>
@@ -106,7 +116,7 @@
         <div class="flex flex-col divide-y divide-line border-t border-line" data-cbt-only {{if eq .Form.Format "written"}}hidden{{end}}>
           <label class="flex h-11 cursor-pointer items-center justify-between gap-3">Shuffle question order{{template "switch" (dict "Name" "shuffle_questions" "On" .Form.ShuffleQuestions)}}</label>
           <label class="flex h-11 cursor-pointer items-center justify-between gap-3">Show score after submitting{{template "switch" (dict "Name" "show_score" "On" .Form.ShowScore)}}</label>
-          <label class="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-2"><span>Camera, sound and screen monitoring <span class="hint block">Students share their camera, microphone and screen; photos are taken only when something looks wrong.</span></span>{{template "switch" (dict "Name" "proctoring" "On" .Form.Proctoring)}}</label>
+          <label class="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-2"><span>Camera, sound and screen monitoring <span class="hint block">Students share their camera, microphone and screen; photos (and a sound recording, for talking or noise) are taken only when something looks wrong.</span></span>{{template "switch" (dict "Name" "proctoring" "On" .Form.Proctoring)}}</label>
           <label class="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-2"><span>Require Safe Exam Browser <span class="hint block">Students must use the locked-down SEB browser.</span></span>{{template "switch" (dict "Name" "require_seb" "On" .Form.RequireSEB)}}</label>
         </div>
         <label class="field" data-seb-keys {{if or (not .Form.RequireSEB) (eq .Form.Format "written")}}hidden{{end}}>SEB Config Keys <span class="hint">Optional, but makes the check secure: copy the Config Key from the SEB Config Tool (one per line). Without one, AMS only checks that the browser says it's SEB.</span>
@@ -121,3 +131,7 @@
   <script src="/static/forms.js" defer></script>
 {{template "staff-end"}}
 {{template "foot"}}
+
+{{/* The example report marks and minutes for each type: 40 for CA, 60 for
+an examination, 100 for both. */}}
+{{define "kind-hint"}}{{if eq . "exam"}}60{{else if eq . "both"}}100{{else}}40{{end}}{{end}}

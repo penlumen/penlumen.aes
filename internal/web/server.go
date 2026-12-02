@@ -172,8 +172,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /people/{id}", s.admin(s.savePerson))
 	mux.HandleFunc("POST /people/{id}/password", s.admin(s.setPassword))
 	mux.HandleFunc("POST /people/pins", s.admin(s.setPins))
+	mux.HandleFunc("GET /people/export", s.admin(s.exportPeople))
+	mux.HandleFunc("POST /people/import", s.admin(s.importPeople))
 	mux.HandleFunc("POST /people/passwords", s.admin(s.setPasswords))
 	mux.HandleFunc("POST /people/{id}/delete", s.admin(s.removePerson))
+	mux.HandleFunc("POST /people/delete", s.admin(s.removePeople))
 	mux.HandleFunc("POST /classes", s.admin(s.saveClass))
 	mux.HandleFunc("POST /classes/{id}/delete", s.admin(s.removeClass))
 	mux.HandleFunc("POST /classes/{id}/teachers", s.admin(s.saveClassTeachers))
@@ -222,6 +225,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /monitor/{id}/time", s.staff(s.addTime))
 	mux.HandleFunc("GET /monitor/{id}/students/{attempt}", s.staff(s.evidence))
 	mux.HandleFunc("GET /snapshots/{id}", s.staff(s.snapshotImage))
+	mux.HandleFunc("GET /recordings/{id}", s.staff(s.recordingAudio))
+	mux.HandleFunc("GET /monitor/{id}/students/{attempt}/live", s.staff(s.evidenceLive))
+	mux.HandleFunc("POST /monitor/{id}/students/{attempt}/delete", s.staff(s.deleteEvidence))
+	mux.HandleFunc("POST /evidence/{kind}/{item}/delete", s.staff(s.deleteEvidenceItem))
 	mux.HandleFunc("GET /marking", s.staff(s.markingList))
 	mux.HandleFunc("GET /marking/{id}", s.staff(s.marking))
 	mux.HandleFunc("POST /marking/{id}/{attempt}", s.staff(s.saveMarks))
@@ -236,6 +243,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /attempts/{id}/answers", s.student(s.saveAnswer))
 	mux.HandleFunc("POST /attempts/{id}/ping", s.student(s.ping))
 	mux.HandleFunc("POST /attempts/{id}/snapshot", s.student(s.snapshot))
+	mux.HandleFunc("POST /attempts/{id}/recording", s.student(s.recording))
 	mux.HandleFunc("POST /attempts/{id}/images", s.student(s.uploadAnswerImage))
 	mux.HandleFunc("GET /images/{id}", s.requireUser(false, func(*auth.User) bool { return true }, s.image))
 	mux.HandleFunc("POST /attempts/{id}/submit", s.student(s.submitAttempt))
@@ -365,7 +373,22 @@ func (s *Server) pageData(r *http.Request, data map[string]any) map[string]any {
 	data["User"] = s.currentUser(r)
 	data["PortalURL"] = s.portalURL
 	if u, _ := data["User"].(*auth.User); u != nil && u.IsAdmin() {
-		data["UpdateAvailable"] = s.updateStatus().Available
+		if st := s.updateStatus(); st.Available {
+			data["UpdateAvailable"] = true
+			data["UpdateVersion"] = st.Latest.Version
+		}
+	}
+	if u, _ := data["User"].(*auth.User); u != nil && !u.IsStudent() {
+		// The numbers on the menu: exams open now, scripts to mark and
+		// results waiting to go to Penlumen School.
+		if c, err := s.store.Counts(r.Context(), u.SchoolUUID, u.BranchUUIDs, s.now()); err == nil {
+			if s.school == nil {
+				c.Unsent = 0 // nowhere to send them
+			}
+			data["MenuCounts"] = c
+		} else {
+			slog.Warn("menu counts", "error", err)
+		}
 	}
 	if _, ok := data["Section"]; !ok {
 		data["Section"] = "exams"
@@ -513,6 +536,7 @@ func (s *Server) funcs() template.FuncMap {
 		"list":     func(v ...string) []string { return v },
 		"title":    func(s string) string { return strings.ToUpper(s[:1]) + s[1:] },
 		"upper":    strings.ToUpper,
+		"lower":    strings.ToLower,
 		"join":     strings.Join,
 		"contains": contains,
 		"dict": func(pairs ...any) (map[string]any, error) {

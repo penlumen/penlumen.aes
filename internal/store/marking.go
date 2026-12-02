@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"database/sql"
 )
@@ -133,4 +134,36 @@ func (s *Store) QuestionStats(ctx context.Context, assessmentID string) (map[str
 		out[st.QuestionID] = st
 	}
 	return out, rows.Err()
+}
+
+// MenuCounts are the numbers on the staff menu.
+type MenuCounts struct {
+	Live     int // exams open now
+	Unmarked int // finished scripts with written answers still to mark
+	Unsent   int // finished exams whose scores haven't gone to Penlumen School
+}
+
+// Counts works out MenuCounts for staff of these branches.
+func (s *Store) Counts(ctx context.Context, school string, branches []string, now time.Time) (MenuCounts, error) {
+	list, args := in(3, branches)
+	scope := `a.school_uuid = $1 AND a.branch_uuid IN (` + list + `)`
+	var c MenuCounts
+	err := s.c().row(ctx, `
+		SELECT
+		  (SELECT count(*) FROM assessments a WHERE `+scope+`
+		     AND a.status NOT IN ('draft', 'closed', 'published')
+		     AND a.opens_at <= $2 AND a.closes_at >= $2),
+		  (SELECT count(DISTINCT t.id) FROM attempts t
+		     JOIN assessments a ON a.id = t.assessment_id
+		     JOIN responses r ON r.attempt_id = t.id
+		     JOIN questions q ON q.id = r.question_id
+		     JOIN sections s ON s.id = q.section_id
+		     WHERE `+scope+` AND a.status <> 'draft' AND t.status <> 'in_progress'
+		       AND s.kind = 'theory' AND trim(coalesce(r.text_answer, '')) <> '' AND r.score IS NULL),
+		  (SELECT count(*) FROM assessments a WHERE `+scope+`
+		     AND a.status NOT IN ('draft', 'published')
+		     AND (a.status = 'closed' OR a.closes_at < $2)
+		     AND EXISTS (SELECT 1 FROM attempts t WHERE t.assessment_id = a.id AND t.status <> 'in_progress'))`,
+		append([]any{school, now}, args...)...).Scan(&c.Live, &c.Unmarked, &c.Unsent)
+	return c, err
 }

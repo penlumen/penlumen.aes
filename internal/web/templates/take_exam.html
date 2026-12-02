@@ -13,6 +13,7 @@
         {{if .A.Settings.Proctoring}}<span class="flex items-center gap-2 text-xs text-muted" hidden><video class="h-9 w-12 rounded-md bg-black object-cover" data-proctor-self autoplay muted playsinline aria-label="Your camera"></video>Monitoring on</span>{{end}}
         <span class="inline-flex items-center gap-1.5 text-xs text-ok data-[warn=true]:text-warn" data-save-state role="status">{{template "i-check"}}<span data-save-text>All answers saved</span></span>
         <span class="inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1.5 font-semibold tabular-nums text-accent-fg data-[warn=true]:bg-danger-bg data-[warn=true]:text-danger" role="timer" aria-label="Time left" data-timer-box>{{template "i-clock"}}<span data-timer>--:--</span></span>
+        <span class="rounded-full bg-ok-bg px-2.5 py-1 text-xs font-medium text-ok" role="status" hidden data-time-added></span>
         {{with .User}}<span class="hidden items-center gap-2 sm:flex">{{template "avatar" .Name}}<span class="flex flex-col leading-tight"><span class="font-medium">{{.Name}}</span><span class="text-xs text-muted">{{.RegNumber}}</span></span></span>{{end}}
       </div>
     </div>

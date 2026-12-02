@@ -92,6 +92,7 @@ type assessmentForm struct {
 	PaperMarks                        string
 	ShowScripts                       bool
 	Title, Kind, Class, Subject, Term string
+	Branch                            string // narrows the classes offered
 	ReportMarks, Duration             string
 	OpensAt, ClosesAt                 string
 	ShuffleQuestions, ShowScore       bool
@@ -119,9 +120,10 @@ type classInfo struct {
 }
 
 type schoolChoices struct {
-	Classes  []classChoice
-	Branches map[string]sms.Branch
-	ByClass  map[string]classInfo
+	Classes    []classChoice
+	Branches   map[string]sms.Branch
+	BranchList []sms.Branch // the user's branches, in the school's order
+	ByClass    map[string]classInfo
 	// MineOnly: a teacher, offered only the subjects they teach.
 	MineOnly bool
 }
@@ -145,6 +147,7 @@ func (s *Server) choices(ctx context.Context, user *auth.User) (schoolChoices, e
 	for _, b := range school.Branches {
 		if contains(user.BranchUUIDs, b.UUID) {
 			c.Branches[b.UUID] = b
+			c.BranchList = append(c.BranchList, b)
 		}
 	}
 	classes, err := s.dir.Classes(ctx)
@@ -192,6 +195,15 @@ func (s *Server) choices(ctx context.Context, user *auth.User) (schoolChoices, e
 
 func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, c schoolChoices, f assessmentForm, a *store.Assessment) {
 	info := c.ByClass[f.Class]
+	// The branch: the class's, or the only one.
+	for _, cl := range c.Classes {
+		if cl.UUID == f.Class && f.Branch == "" {
+			f.Branch = cl.BranchUUID
+		}
+	}
+	if len(c.BranchList) == 1 {
+		f.Branch = c.BranchList[0].UUID
+	}
 	s.render(w, r, status, "assessment_form.html", map[string]any{
 		"Choices":  c,
 		"Form":     f,
@@ -224,6 +236,7 @@ func (s *Server) readAssessmentForm(r *http.Request, user *auth.User, c schoolCh
 		Title:            strings.TrimSpace(r.PostFormValue("title")),
 		Kind:             r.PostFormValue("kind"),
 		Class:            r.PostFormValue("class"),
+		Branch:           r.PostFormValue("branch"),
 		Subject:          r.PostFormValue("subject"),
 		Term:             r.PostFormValue("term"),
 		ReportMarks:      strings.TrimSpace(r.PostFormValue("report_marks")),
@@ -288,6 +301,8 @@ func (s *Server) readAssessmentForm(r *http.Request, user *auth.User, c schoolCh
 	}
 	if class == nil {
 		f.Errors["class"] = "Choose a class."
+	} else if f.Branch != "" && class.BranchUUID != f.Branch {
+		f.Errors["class"] = fmt.Sprintf("%s isn't in %s. Choose one of its classes, or another branch.", class.Name, c.Branches[f.Branch].Name)
 	} else {
 		a.BranchUUID = class.BranchUUID
 		a.ClassUUID = class.UUID

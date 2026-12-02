@@ -171,7 +171,21 @@
       headers: { "Accept": "application/json" }
     }).catch(function () { /* offline: the monitor shows that anyway */ });
   }
-  setInterval(function () { ping(""); }, 30000);
+  // The check-in also says how long is left, so time the invigilator adds
+  // shows without reloading. It resolves true if there's time left.
+  function checkIn() {
+    return fetch("/attempts/" + attempt + "/ping", {
+      method: "POST", credentials: "same-origin", headers: { "Accept": "application/json" }
+    }).then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (st) {
+        if (!st || typeof st.seconds_left !== "number") return true;
+        setTimeLeft(st.seconds_left);
+        return st.open && st.seconds_left > 0;
+      })
+      .catch(function () { return true; /* offline: keep the countdown */ });
+  }
+  setInterval(checkIn, 15000);
+  window.addEventListener("online", checkIn);
   document.addEventListener("visibilitychange", function () {
     if (!submitting) ping(document.hidden ? "left_page" : "returned");
   });
@@ -194,13 +208,37 @@
   // ---------- Timer ----------
 
   var endsAt = Date.now() + parseInt(root.dataset.secondsLeft, 10) * 1000;
+  var addedEl = root.querySelector("[data-time-added]");
+  var addedTimer;
+  // setTimeLeft follows the server's clock; a jump of over half a minute is
+  // time the invigilator added (or took back), so it's announced.
+  function setTimeLeft(seconds) {
+    var next = Date.now() + seconds * 1000;
+    var added = Math.round((next - endsAt) / 60000);
+    endsAt = next;
+    if (added >= 1 && addedEl) {
+      addedEl.textContent = "+" + added + " min added";
+      addedEl.hidden = false;
+      clearTimeout(addedTimer);
+      addedTimer = setTimeout(function () { addedEl.hidden = true; }, 15000);
+    }
+    tick();
+  }
   function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  var checkingEnd = false;
   function tick() {
     var left = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
     var h = Math.floor(left / 3600), m = Math.floor((left % 3600) / 60), s = left % 60;
     timerEl.textContent = pad(h) + ":" + pad(m) + ":" + pad(s);
     timerBox.dataset.warn = left <= 300;
-    if (left === 0) submitNow();
+    // Time's up here: ask first, in case more time was just added.
+    if (left === 0 && !checkingEnd && !submitting) {
+      checkingEnd = true;
+      checkIn().then(function (more) {
+        checkingEnd = false;
+        if (!more || endsAt <= Date.now()) submitNow();
+      });
+    }
   }
   tick();
   setInterval(tick, 1000);

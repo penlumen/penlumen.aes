@@ -2,8 +2,30 @@
 {{template "staff-start" .}}
   <div class="flex flex-wrap items-end justify-between gap-4">
     {{template "page-title" (dict "Title" "People" "Sub" (or (and .Portal "Students and staff can sign in here with an AMS PIN or password, whether or not Penlumen School is up. Those from Penlumen School change there.") "Students and staff who sign in to Exams, with the classes and terms they belong to."))}}
-    {{if eq .Tab "students"}}<a class="btn btn-primary" href="/people/new{{with .ClassFilter}}?class={{.}}{{end}}">{{template "i-plus"}}Add student</a>{{end}}
-    {{if eq .Tab "staff"}}<a class="btn btn-primary" href="/people/new?role=staff">{{template "i-plus"}}Add staff</a>{{end}}
+    {{if or (eq .Tab "students") (eq .Tab "staff")}}
+    <div class="flex flex-wrap items-start gap-2">
+      <a class="btn btn-outline" href="/people/export?tab={{.Tab}}{{with .BranchFilter}}&amp;branch={{.}}{{end}}{{with .ClassFilter}}&amp;class={{.}}{{end}}{{with .Search}}&amp;q={{.}}{{end}}" data-export download>{{template "i-download"}}Export CSV</a>
+      <details class="group relative">
+        <summary class="btn btn-outline list-none [&::-webkit-details-marker]:hidden">{{template "i-upload"}}Import CSV</summary>
+        <form class="card absolute right-0 z-10 mt-2 flex w-80 flex-col gap-3 p-4 shadow-lg" method="post" action="/people/import" enctype="multipart/form-data">
+          <input type="hidden" name="tab" value="{{.Tab}}">
+          <input type="hidden" name="branch" value="{{.BranchFilter}}">
+          <input type="hidden" name="class" value="{{.ClassFilter}}">
+          <input type="hidden" name="q" value="{{.Search}}" data-search-copy>
+          {{if eq .Tab "students"}}
+          <p class="text-sm text-fg-2">Columns: <strong>name, reg_number, class, pin</strong>. Classes must already exist{{if .MultiBranch}}{{if .BranchFilter}} in {{index .BranchNames .BranchFilter}}{{else}}; if two branches have a class with the same name, pick the branch first{{end}}{{end}}. Export first to get the layout.</p>
+          {{else}}
+          <p class="text-sm text-fg-2">Columns: <strong>name, email, role, branches, password</strong>. Role is teacher, administrative or administrator; blank branches means every branch. Export first to get the layout.</p>
+          {{end}}
+          <p class="text-xs text-muted">Someone already here (same {{if eq .Tab "students"}}reg number{{else}}email{{end}}) is updated, not added twice. An empty {{if eq .Tab "students"}}PIN{{else}}password{{end}} keeps the one they have. People from Penlumen School only take a new {{if eq .Tab "students"}}PIN{{else}}password{{end}}.</p>
+          <input class="text-sm file:mr-3 file:rounded-md file:border file:border-line file:bg-card file:px-3 file:py-1.5 file:text-sm" type="file" name="file" accept=".csv,text/csv" required>
+          <button class="btn btn-primary btn-sm" type="submit">Import</button>
+        </form>
+      </details>
+      {{if eq .Tab "students"}}<a class="btn btn-primary" href="/people/new{{with .ClassFilter}}?class={{.}}{{end}}">{{template "i-plus"}}Add student</a>{{end}}
+      {{if eq .Tab "staff"}}<a class="btn btn-primary" href="/people/new?role=staff">{{template "i-plus"}}Add staff</a>{{end}}
+    </div>
+    {{end}}
   </div>
 
   {{if .Portal}}
@@ -28,22 +50,28 @@
     <form class="flex flex-wrap items-center gap-2" method="get" action="/people" role="search">
       <input type="hidden" name="tab" value="{{.Tab}}">
       <label class="sr-only" for="people-search">Search</label>
-      <input class="input w-full max-w-xs" id="people-search" type="search" name="q" value="{{.Search}}" placeholder="{{if $students}}Search name or reg number{{else}}Search name or email{{end}}">
+      <input class="input w-full max-w-xs" id="people-search" type="search" name="q" value="{{.Search}}" placeholder="{{if $students}}Search name or reg number{{else}}Search name or email{{end}}" autocomplete="off" data-people-search>
+      {{if .MultiBranch}}
+      <label class="sr-only" for="branch">Branch</label>
+      <select class="input w-auto" id="branch" name="branch" onchange="this.form.submit()">
+        <option value="">Every branch</option>
+        {{range .Branches}}<option value="{{.UUID}}" {{if eq .UUID $.BranchFilter}}selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+      {{end}}
       {{if $students}}
       <label class="sr-only" for="class">Class</label>
       <select class="input w-auto" id="class" name="class" onchange="this.form.submit()">
         <option value="">Every class</option>
-        {{range .Classes}}<option value="{{.UUID}}" {{if eq .UUID $.ClassFilter}}selected{{end}}>{{.Name}}</option>{{end}}
+        {{range .ClassChoices}}<option value="{{.UUID}}" {{if eq .UUID $.ClassFilter}}selected{{end}}>{{.Name}}{{if and $.MultiBranch (not $.BranchFilter)}} · {{index $.BranchNames .BranchUUID}}{{end}}</option>{{end}}
       </select>
       {{end}}
-      <button class="btn btn-outline" type="submit">Search</button>
-      {{if .Search}}<a class="btn btn-ghost" href="/people?tab={{.Tab}}{{with .ClassFilter}}&amp;class={{.}}{{end}}">Clear</a>{{end}}
     </form>
     {{if .People}}
     <!-- People picked below get the same {{if $students}}PIN{{else}}password{{end}}. -->
     <form id="bulk-pin" class="hidden flex-wrap items-center gap-2 rounded-[10px] border border-line bg-soft px-4 py-2.5 text-sm" method="post" action="{{if $students}}/people/pins{{else}}/people/passwords{{end}}" data-bulk-pin>
+      <input type="hidden" name="branch" value="{{.BranchFilter}}">
       <input type="hidden" name="class" value="{{.ClassFilter}}">
-      <input type="hidden" name="q" value="{{.Search}}">
+      <input type="hidden" name="q" value="{{.Search}}" data-search-copy>
       <span class="font-medium"><span data-picked>0</span> selected</span>
       {{if $students}}
       <label class="sr-only" for="bulk-pin-value">PIN for the selected students</label>
@@ -54,6 +82,7 @@
       <input class="input h-8 w-48" id="bulk-pin-value" name="password" type="text" minlength="8" placeholder="New password, 8+ characters" autocomplete="off" required>
       <button class="btn btn-primary btn-sm" type="submit">Reset password</button>
       {{end}}
+      <button class="btn btn-ghost btn-sm text-danger" type="submit" formaction="/people/delete" formnovalidate data-bulk-delete>{{template "i-trash"}}Delete</button>
       <button class="btn btn-ghost btn-sm" type="button" data-clear>Clear</button>
       <span class="text-xs text-muted">{{if $students}}Every selected student gets this PIN; their old PINs stop working.{{else}}Every selected staff member gets this password; their old ones stop working. Ask them to change it.{{end}}</span>
     </form>
@@ -61,42 +90,90 @@
       <div class="overflow-x-auto">
         <table class="w-full min-w-[640px] text-sm">
           <thead class="border-b border-line bg-soft text-left text-xs text-muted">
-            <tr class="[&>th]:px-4 [&>th]:py-2.5 [&>th]:font-medium"><th class="w-10"><input class="size-4 accent-primary align-middle" type="checkbox" aria-label="Select everyone shown" data-pick-all></th><th>Name</th><th>{{if eq .Tab "students"}}Class{{else}}Role{{end}}</th><th>From</th><th>Can sign in here</th><th><span class="sr-only">Actions</span></th></tr>
+            <tr class="[&>th]:px-4 [&>th]:py-2.5 [&>th]:font-medium"><th class="w-10"><input class="size-4 accent-primary align-middle" type="checkbox" aria-label="Select everyone shown" data-pick-all></th><th>Name</th><th>{{if eq .Tab "students"}}Class{{else}}Role{{end}}</th>{{if .MultiBranch}}<th>Branch</th>{{end}}<th>From</th><th>Can sign in here</th><th><span class="sr-only">Actions</span></th></tr>
           </thead>
           <tbody class="divide-y divide-line [&_td]:px-4 [&_td]:py-3">
             {{range .People}}
-            <tr class="hover:bg-soft {{if not .Active}}text-muted{{end}}">
+            <tr class="hover:bg-soft {{if not .Active}}text-muted{{end}}" data-search="{{lower .Name}} {{lower .RegNumber}} {{lower .Email}}" {{if .Hidden}}hidden{{end}}>
               <td><input class="size-4 accent-primary align-middle" type="checkbox" name="{{if $students}}student{{else}}person{{end}}" value="{{.UUID}}" form="bulk-pin" aria-label="Select {{.Name}}" data-pick></td>
               <td><a class="font-medium text-fg no-underline hover:text-primary" href="/people/{{.UUID}}">{{.Name}}</a>
                 <div class="text-xs text-muted">{{if .IsStudent}}{{upper .RegNumber}}{{else}}{{.Email}}{{end}}</div></td>
               <td>{{if .IsStudent}}{{or .Class "No class"}}{{else if eq .Role "admin"}}Administrator{{else if eq .Position "administrative"}}Administrative staff{{else}}Teacher{{end}}</td>
-              <td>{{if eq .Source "sms"}}<span class="pill bg-accent text-accent-fg">Penlumen School</span>{{else}}<span class="pill bg-muted-bg text-muted">Added here</span>{{end}}</td>
+              {{if $.MultiBranch}}<td>{{or .Branch "—"}}</td>{{end}}
+              <td>{{if eq .Source "sms"}}<span class="pill bg-accent text-accent-fg" title="From Penlumen School (SMS)">SMS</span>{{else}}<span class="pill bg-muted-bg text-muted" title="Added in Exams (AMS)">AMS</span>{{end}}</td>
               <td>{{if not .Active}}<span class="pill bg-warn-bg text-warn">Removed in Penlumen School</span>{{else if .HasPassword}}<span class="text-ok">Yes</span>{{else}}<span class="text-muted">No {{if .IsStudent}}PIN{{else}}password{{end}} yet</span>{{end}}</td>
-              <td class="text-right"><a class="btn btn-ghost btn-sm" href="/people/{{.UUID}}">{{if eq .Source "local"}}Edit{{else}}{{if .IsStudent}}Set PIN{{else}}Set password{{end}}{{end}}</a></td>
+              <td class="text-right"><span class="inline-flex items-center justify-end gap-1">
+                <a class="btn btn-ghost btn-sm" href="/people/{{.UUID}}">{{if eq .Source "local"}}Edit{{else}}{{if .IsStudent}}Set PIN{{else}}Set password{{end}}{{end}}</a>
+                {{if and (eq .Source "local") (ne .UUID $.User.Sub)}}<form method="post" action="/people/{{.UUID}}/delete" data-confirm="Remove {{.Name}}? They won't be able to sign in. {{if .IsStudent}}Their past exams and marks are kept.{{end}}">
+                  <input type="hidden" name="from" value="list"><input type="hidden" name="branch" value="{{$.BranchFilter}}"><input type="hidden" name="class" value="{{$.ClassFilter}}"><input type="hidden" name="q" value="{{$.Search}}" data-search-copy>
+                  <button class="btn btn-ghost btn-sm text-danger" type="submit" aria-label="Remove {{.Name}}">{{template "i-trash"}}</button>
+                </form>{{end}}
+              </span></td>
             </tr>
             {{end}}
           </tbody>
         </table>
       </div>
+      <p class="p-5 text-muted" data-no-match {{if .Shown}}hidden{{end}}>Nobody matches “<span data-search-text>{{.Search}}</span>”.</p>
     </section>
     <script>
-      // Shows the PIN / password bar while people are picked, and "select all".
+      // Shows the PIN / password bar while people are picked, and "select all"
+      // (of those the search shows).
       (function () {
         var bar = document.querySelector("[data-bulk-pin]");
         var all = document.querySelector("[data-pick-all]");
         var boxes = Array.prototype.slice.call(document.querySelectorAll("[data-pick]"));
+        function shown() { return boxes.filter(function (b) { return !b.closest("tr").hidden; }); }
         function update() {
           var n = boxes.filter(function (b) { return b.checked; }).length;
+          var visible = shown().length;
           bar.querySelector("[data-picked]").textContent = n;
           bar.classList.toggle("hidden", n === 0);
           bar.classList.toggle("flex", n > 0);
-          all.checked = n > 0 && n === boxes.length;
-          all.indeterminate = n > 0 && n < boxes.length;
+          all.checked = n > 0 && n === visible;
+          all.indeterminate = n > 0 && n < visible;
         }
         boxes.forEach(function (b) { b.addEventListener("change", update); });
         all.addEventListener("change", function () {
-          boxes.forEach(function (b) { b.checked = all.checked; });
+          shown().forEach(function (b) { b.checked = all.checked; });
           update();
+        });
+
+        // Search as you type: hides the rows that don't match, and keeps the
+        // address, export link and forms in step.
+        var search = document.querySelector("[data-people-search]");
+        var rows = Array.prototype.slice.call(document.querySelectorAll("tr[data-search]"));
+        var none = document.querySelector("[data-no-match]");
+        var exportLink = document.querySelector("[data-export]");
+        search.form.addEventListener("submit", function (e) { e.preventDefault(); });
+        search.addEventListener("input", function () {
+          var q = search.value.trim().toLowerCase();
+          var visible = 0;
+          rows.forEach(function (row) {
+            var hit = q === "" || row.dataset.search.indexOf(q) !== -1;
+            row.hidden = !hit;
+            if (hit) { visible++; } else { row.querySelector("[data-pick]").checked = false; }
+          });
+          none.hidden = visible > 0;
+          none.querySelector("[data-search-text]").textContent = search.value.trim();
+          document.querySelectorAll("[data-search-copy]").forEach(function (i) { i.value = search.value.trim(); });
+          var url = new URL(location.href);
+          var link = new URL(exportLink.href);
+          [url, link].forEach(function (u) {
+            if (q) { u.searchParams.set("q", search.value.trim()); } else { u.searchParams.delete("q"); }
+          });
+          url.searchParams.delete("notice");
+          history.replaceState(null, "", url);
+          exportLink.href = link;
+          update();
+        });
+        // Ask before removing anyone, from a row or the selection.
+        document.querySelectorAll("form[data-confirm]").forEach(function (f) {
+          f.addEventListener("submit", function (e) { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
+        });
+        bar.querySelector("[data-bulk-delete]").addEventListener("click", function (e) {
+          var n = boxes.filter(function (b) { return b.checked; }).length;
+          if (!confirm("Remove the " + n + " selected? Only people added here are removed; those from Penlumen School stay. Past exams and marks are kept.")) e.preventDefault();
         });
         bar.querySelector("[data-clear]").addEventListener("click", function () {
           boxes.forEach(function (b) { b.checked = false; });
@@ -107,6 +184,8 @@
     </script>
     {{else if .Search}}
     {{template "empty" (printf "Nobody matches \"%s\"." .Search)}}
+    {{else if or .BranchFilter .ClassFilter}}
+    {{template "empty" (printf "No %s here yet." .Tab)}}
     {{else}}
     {{template "empty" (printf "No %s yet." .Tab)}}
     {{end}}
@@ -143,8 +222,9 @@
             {{end}}
           </div>
           <div class="flex items-center gap-2">
-            {{if eq .Source "sms"}}<span class="pill bg-accent text-accent-fg">Penlumen School</span>
+            {{if eq .Source "sms"}}<span class="pill bg-accent text-accent-fg" title="From Penlumen School (SMS)">SMS</span>
             {{else}}
+            <span class="pill bg-muted-bg text-muted" title="Added in Exams (AMS)">AMS</span>
             <a class="btn btn-ghost btn-sm" href="/people?tab=students&amp;class={{.UUID}}">Students</a>
             <form method="post" action="/classes/{{.UUID}}/delete"><button class="btn btn-ghost btn-sm px-2 text-muted hover:text-danger" type="submit" aria-label="Remove {{.Name}}">{{template "i-trash"}}</button></form>
             {{end}}
@@ -179,8 +259,8 @@
         <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <span><span class="font-medium">{{.Session}} {{.Term}}</span>{{if gt (len $.Branches) 1}}<span class="text-xs text-muted"> · {{index $.BranchNames .BranchUUID}}</span>{{end}}
             {{if eq .Status "ACTIVE"}}<span class="pill ml-1 bg-ok-bg text-ok">Current</span>{{end}}</span>
-          {{if eq .Source "sms"}}<span class="pill bg-accent text-accent-fg">Penlumen School</span>
-          {{else}}<form method="post" action="/terms/{{.UUID}}/delete"><button class="btn btn-ghost btn-sm px-2 text-muted hover:text-danger" type="submit" aria-label="Remove {{.Session}} {{.Term}}">{{template "i-trash"}}</button></form>{{end}}
+          {{if eq .Source "sms"}}<span class="pill bg-accent text-accent-fg" title="From Penlumen School (SMS)">SMS</span>
+          {{else}}<span class="flex items-center gap-2"><span class="pill bg-muted-bg text-muted" title="Added in Exams (AMS)">AMS</span><form method="post" action="/terms/{{.UUID}}/delete"><button class="btn btn-ghost btn-sm px-2 text-muted hover:text-danger" type="submit" aria-label="Remove {{.Session}} {{.Term}}">{{template "i-trash"}}</button></form></span>{{end}}
         </li>
         {{end}}
       </ul>
