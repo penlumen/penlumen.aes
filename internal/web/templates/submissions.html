@@ -71,20 +71,26 @@
 {{template "staff-end"}}
 {{template "foot"}}
 
-{{/* Reset or delete one student's exam, whatever its state. */}}
+{{/* Reopen a finished exam (answers kept), or delete one student's exam. */}}
 {{define "attempt-actions"}}
 <details class="group relative inline-block text-left">
-  <summary class="btn btn-ghost btn-sm list-none [&::-webkit-details-marker]:hidden" aria-label="Reset or delete {{.At.StudentName}}'s exam">Manage</summary>
+  <summary class="btn btn-ghost btn-sm list-none [&::-webkit-details-marker]:hidden" aria-label="Reopen or delete {{.At.StudentName}}'s exam">Manage</summary>
   <div class="card mt-2 flex w-72 flex-col gap-3 p-4 text-left">
-    <form class="flex flex-col gap-2" method="post" action="/assessments/{{.A.ID}}/attempts/{{.At.ID}}/reset">
-      <p class="font-medium">Reset</p>
-      <p class="text-[13px] text-muted">Clears {{.At.StudentName}}'s answers and marks and gives a fresh {{.A.DurationMinutes}} minutes from now, even if the exam has ended.</p>
-      <label class="flex items-center gap-2 text-[13px]"><input class="size-4 accent-primary" type="checkbox" name="confirm" required> Clear their answers</label>
-      <button class="btn btn-outline btn-sm" type="submit">Reset exam</button>
+    {{if eq .At.Status "in_progress"}}
+    <p class="text-[13px] text-muted">{{.At.StudentName}} is still writing. To give them more time, use Monitoring.</p>
+    {{else}}
+    <form class="flex flex-col gap-2" method="post" action="/assessments/{{.A.ID}}/attempts/{{.At.ID}}/reopen">
+      <p class="font-medium">Reopen</p>
+      <p class="text-[13px] text-muted">{{.At.StudentName}} carries on with the answers they gave, even if the exam has ended. Their score is worked out again when they submit.</p>
+      <label class="flex items-center gap-2 text-[13px]">For
+        <select class="input h-8 w-auto" name="minutes">{{range (list "5" "10" "15" "20" "30" "45" "60")}}<option {{if eq . "10"}}selected{{end}}>{{.}}</option>{{end}}</select> more minutes
+      </label>
+      <button class="btn btn-outline btn-sm" type="submit">Reopen exam</button>
     </form>
+    {{end}}
     <form class="flex flex-col gap-2 border-t border-line pt-3" method="post" action="/assessments/{{.A.ID}}/attempts/{{.At.ID}}/delete">
       <p class="font-medium text-danger">Delete</p>
-      <p class="text-[13px] text-muted">Removes the attempt completely, as if they never started. This can't be undone.</p>
+      <p class="text-[13px] text-muted">Removes the attempt and its answers completely, as if they never started. While the exam is open they can start afresh. This can't be undone.</p>
       <label class="flex items-center gap-2 text-[13px]"><input class="size-4 accent-danger" type="checkbox" name="confirm" required> I understand</label>
       <button class="btn btn-danger btn-sm" type="submit">Delete exam</button>
     </form>

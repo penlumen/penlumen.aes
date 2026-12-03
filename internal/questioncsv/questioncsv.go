@@ -8,6 +8,11 @@
 // type is "objective" or "theory". Objective questions need two or more
 // options and answer, the right option's letter (A to F). Theory questions
 // leave the options and answer empty and may have a marking guide.
+//
+// Two optional columns put questions in a group: group, its name, and
+// description, what the group's questions share (a passage to read, say).
+// Rows with the same type and group name go in one group; the description can be on
+// the first of them only.
 package questioncsv
 
 import (
@@ -22,7 +27,7 @@ import (
 
 // Header is the first row of every file.
 var Header = []string{"type", "question", "option_a", "option_b", "option_c", "option_d",
-	"option_e", "option_f", "answer", "marks", "marking_guide"}
+	"option_e", "option_f", "answer", "marks", "marking_guide", "group", "description"}
 
 // MaxRows stops an upload from flooding a paper.
 const MaxRows = 500
@@ -72,6 +77,7 @@ func Read(r io.Reader) ([]store.Question, []RowError, error) {
 
 	var out []store.Question
 	var bad []RowError
+	groups := map[string]*store.Group{} // by type and name
 	for n, rec := range records[1:] {
 		row := n + 2
 		if strings.TrimSpace(strings.Join(rec, "")) == "" {
@@ -131,13 +137,27 @@ func Read(r io.Reader) ([]store.Question, []RowError, error) {
 			}
 			q.Answer = &pos
 		}
+		if name := get(rec, "group"); name != "" {
+			key := q.Kind + "|" + strings.ToLower(name)
+			g := groups[key]
+			if g == nil {
+				g = &store.Group{Kind: q.Kind, Title: name}
+				groups[key] = g
+			}
+			if p := get(rec, "description"); p != "" && g.Description == "" {
+				g.Description = p
+			}
+			q.Group = g
+		}
 		out = append(out, q)
 	}
 	return out, bad, nil
 }
 
-// Write writes questions with the header row.
+// Write writes questions with the header row. Grouped questions name their
+// group (q.Group); the first of each group also has its description.
 func Write(w io.Writer, qs []store.Question) error {
+	descDone := map[*store.Group]bool{}
 	cw := csv.NewWriter(w)
 	if err := cw.Write(Header); err != nil {
 		return err
@@ -161,6 +181,13 @@ func Write(w io.Writer, qs []store.Question) error {
 		}
 		rec[9] = strconv.FormatFloat(q.Marks, 'f', -1, 64)
 		rec[10] = q.Guide
+		if g := q.Group; g != nil {
+			rec[11] = g.Title
+			if !descDone[g] {
+				rec[12] = g.Description
+				descDone[g] = true
+			}
+		}
 		if err := cw.Write(rec); err != nil {
 			return err
 		}

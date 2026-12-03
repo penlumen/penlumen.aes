@@ -31,6 +31,12 @@
       </div>
       {{range $i, $it := .Items}}
       <section class="card flex flex-col gap-4 p-5" aria-labelledby="mq{{$i}}">
+        {{with $it.Group}}
+        <details class="rounded-[10px] border border-line bg-soft">
+          <summary class="cursor-pointer px-4 py-2.5 text-sm font-medium">{{.Title}} <span class="font-normal text-muted">· this group's description</span></summary>
+          {{with .Description}}<div class="rich border-t border-line px-4 py-3 text-[15px] leading-relaxed">{{rich .}}</div>{{end}}
+        </details>
+        {{end}}
         <div class="flex items-start justify-between gap-3">
           <h2 id="mq{{$i}}" class="flex min-w-0 gap-1.5 font-medium"><span class="shrink-0">{{inc $i}}.</span><span class="rich min-w-0">{{rich $it.Body}}</span></h2>
           <span class="shrink-0 text-xs text-muted">{{num $it.Marks}} marks</span>

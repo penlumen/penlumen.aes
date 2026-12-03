@@ -167,3 +167,23 @@ func (s *Store) Counts(ctx context.Context, school string, branches []string, no
 		append([]any{school, now}, args...)...).Scan(&c.Live, &c.Unmarked, &c.Unsent)
 	return c, err
 }
+
+// LiveExams are the titles of exams open now, in any branch.
+func (s *Store) LiveExams(ctx context.Context, now time.Time) ([]string, error) {
+	rows, err := s.c().query(ctx, `SELECT subject, title FROM assessments
+		WHERE status NOT IN ('draft', 'closed', 'published') AND opens_at <= $1 AND closes_at >= $1
+		ORDER BY closes_at`, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var subject, title string
+		if err := rows.Scan(&subject, &title); err != nil {
+			return nil, err
+		}
+		out = append(out, subject+" · "+title)
+	}
+	return out, rows.Err()
+}

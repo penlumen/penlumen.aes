@@ -61,30 +61,86 @@
     return "Couldn't start the camera, microphone or screen. Close other apps using the camera and try again.";
   }
 
-  // ---------- The start page: check before starting ----------
+  // ---------- The start page: share once, before starting ----------
+  //
+  // Sharing here is what the exam uses: Start opens the exam in this same
+  // page (fetched, not navigated to), so the camera, microphone and screen
+  // carry on and the student isn't asked a second time.
 
   var check = document.querySelector("[data-proctor-check]");
   if (check) {
     var startBtn = document.querySelector("[data-proctor-gate]");
+    var startForm = startBtn.form;
     var status = document.querySelector("[data-proctor-status]");
     var preview = document.querySelector("[data-proctor-preview]");
+    var shared = null;
     if (!supported()) {
       status.textContent = explain();
       check.disabled = true;
     }
+    function stopped() {
+      if (!shared) return;
+      stop(shared.media);
+      stop(shared.screen);
+      shared = null;
+      preview.hidden = true;
+      startBtn.disabled = true;
+      check.hidden = false;
+      status.textContent = "Sharing stopped. Share again to start.";
+      status.dataset.ok = "false";
+    }
     check.addEventListener("click", function () {
       status.textContent = "Waiting for your browser…";
       share().then(function (s) {
+        shared = s;
         preview.srcObject = s.media;
         preview.hidden = false;
-        status.textContent = "Camera, microphone and screen are working. You can start.";
+        check.hidden = true;
+        status.textContent = "Camera, microphone and screen are shared. Keep them on while you write. You can start.";
         status.dataset.ok = "true";
         startBtn.disabled = false;
-        // Turned off again: the exam page asks for them once it opens.
-        setTimeout(function () { stop(s.media); stop(s.screen); preview.hidden = true; }, 4000);
+        s.media.getTracks().concat(s.screen.getTracks()).forEach(function (t) { t.addEventListener("ended", stopped); });
       }).catch(function (err) {
         status.textContent = explain(err);
         status.dataset.ok = "false";
+      });
+    });
+    startForm.addEventListener("submit", function (e) {
+      if (!shared || !window.fetch || !window.DOMParser) return; // an ordinary start
+      e.preventDefault();
+      startBtn.disabled = true;
+      fetch(startForm.action, {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams(new FormData(startForm)).toString()
+      }).then(function (res) {
+        return res.text().then(function (html) { return { res: res, html: html }; });
+      }).then(function (got) {
+        var doc = new DOMParser().parseFromString(got.html, "text/html");
+        if (!got.res.ok || !doc.querySelector("[data-exam][data-proctor]")) {
+          // Not the exam (an error, or the rules again): show what came back.
+          stop(shared.media);
+          stop(shared.screen);
+          location.href = got.res.url;
+          return;
+        }
+        // Hand the shared camera, microphone and screen to the exam page.
+        window.amsShared = shared;
+        history.replaceState(null, "", got.res.url);
+        document.title = doc.title;
+        var body = document.importNode(doc.body, true);
+        document.body.replaceWith(body);
+        // Scripts brought in this way don't run: put in fresh ones, in order.
+        Array.prototype.forEach.call(body.querySelectorAll("script"), function (old) {
+          var fresh = document.createElement("script");
+          Array.prototype.forEach.call(old.attributes, function (a) { fresh.setAttribute(a.name, a.value); });
+          fresh.async = false;
+          fresh.textContent = old.textContent;
+          old.replaceWith(fresh);
+        });
+      }).catch(function () {
+        startBtn.disabled = false;
+        startForm.submit(); // offline or similar: start the ordinary way
       });
     });
     return;
@@ -284,7 +340,12 @@
   gateBtn.addEventListener("click", function () { ask(gateStatus); });
   bannerBtn.addEventListener("click", function () { ask(banner.querySelector("[data-proctor-banner-status]")); });
 
-  if (firstTime) {
+  // Shared on the start page: carry on with it, without asking again.
+  var handed = window.amsShared;
+  window.amsShared = null;
+  if (handed && live(handed.media, "video") && live(handed.media, "audio") && live(handed.screen, "video")) {
+    start(handed);
+  } else if (firstTime) {
     // Before writing anything, everything must be on.
     gate.hidden = false;
   } else {

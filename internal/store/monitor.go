@@ -102,6 +102,23 @@ func (s *Store) Reloaded(ctx context.Context, attemptID string) error {
 	return s.Seen(ctx, attemptID)
 }
 
+// ReopenAttempt lets a student who has finished carry on, with their
+// answers kept, until the new deadline. Their score is worked out again when
+// they submit.
+func (s *Store) ReopenAttempt(ctx context.Context, attemptID string, deadline time.Time) error {
+	n, err := s.c().exec(ctx, `
+		UPDATE attempts SET status = 'in_progress', deadline = $2, submitted_at = NULL,
+			score = NULL, last_seen_at = NULL
+		WHERE id = $1 AND status <> 'in_progress'`, attemptID, deadline)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrStatus
+	}
+	return nil
+}
+
 // ResetAttempt clears an attempt's answers, marks and alerts and starts it
 // again with a fresh deadline, whatever state it was in (even after the
 // exam ended), so the student can sit it again straight away.

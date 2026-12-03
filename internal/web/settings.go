@@ -323,6 +323,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, _ *auth.Us
 	}
 	d := s.settingsData(nil, map[string]string{})
 	d["Notice"] = r.URL.Query().Get("notice")
+	d["Live"], _ = s.store.LiveExams(r.Context(), s.now())
 	s.render(w, r, http.StatusOK, "settings.html", d)
 }
 
@@ -440,9 +441,28 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request, _ *auth.Us
 		}
 	}
 
+	// The connection to Penlumen School can't change while an exam is
+	// open: students sign in through it and scores go to it.
+	live, err := s.store.LiveExams(r.Context(), s.now())
+	if err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	if len(live) > 0 {
+		for k := range changes {
+			if strings.HasPrefix(k, "SMS_") {
+				errs["connection"] = fmt.Sprintf("%s is live. Change the Penlumen School connection once %s closed.",
+					strings.Join(live, ", "), plural(len(live), "it has", "they have"))
+				break
+			}
+		}
+	}
+
 	if len(errs) > 0 {
 		f["client_secret"], f["webhook_secret"] = "", ""
-		s.render(w, r, http.StatusUnprocessableEntity, "settings.html", s.settingsData(f, errs))
+		d := s.settingsData(f, errs)
+		d["Live"] = live
+		s.render(w, r, http.StatusUnprocessableEntity, "settings.html", d)
 		return
 	}
 	if len(changes) == 0 {
