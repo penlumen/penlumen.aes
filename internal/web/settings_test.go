@@ -139,7 +139,19 @@ func TestSetupAndSettingsWriteTheSettingsFile(t *testing.T) {
 	expect(t, "first administrator", code, http.StatusSeeOther)
 	_, body, _ = b.do("GET", "/settings", nil)
 	mustContain(t, "settings", body, "Address and time", "Not connected", file,
-		`href="/seb/exams.seb" download="Greenfield.seb">`, "Download Greenfield.seb", `href="seb://127.0.0.1:`, `/seb/exams.seb">Open Exams in Safe Exam Browser`, "https://github.com/safeexambrowser")
+		`action="/seb/exams.seb"`, `name="url" type="text" value="http://127.0.0.1:`, "Download Greenfield.seb", `href="seb://127.0.0.1:`, `/seb/exams.seb">Open Exams in Safe Exam Browser`, "https://github.com/safeexambrowser")
+
+	// The administrator types the address students use; the file opens it.
+	code, body, _ = b.do("GET", "/seb/exams.seb?url="+url.QueryEscape("192.168.1.20:8080/whatever"), nil)
+	expect(t, "seb file for an address", code, 200)
+	mustContain(t, "seb file for an address", body, "<string>http://192.168.1.20:8080/login</string>", "<string>http://192.168.1.20:8080/seb/quit</string>")
+	code, body, _ = b.do("GET", "/seb/exams.seb?url="+url.QueryEscape("https://exams.school.test"), nil)
+	expect(t, "seb file for https", code, 200)
+	mustContain(t, "seb file for https", body, "<string>https://exams.school.test/login</string>")
+	for _, bad := range []string{"ftp://x.test", "http://", "javascript:alert(1)", "http://a:b@x.test"} {
+		code, _, _ = b.do("GET", "/seb/exams.seb?url="+url.QueryEscape(bad), nil)
+		expect(t, "seb file for "+bad, code, 400)
+	}
 
 	code, body, _ = b.do("POST", "/settings", url.Values{"port": {"9090"}, "base_url": {"http://localhost:8080"},
 		"timezone": {"Africa/Lagos"}, "action": {"save"}})

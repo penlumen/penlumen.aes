@@ -73,6 +73,11 @@ func TestSafeExamBrowser(t *testing.T) {
 	}
 	mustContain(t, "general seb file", body, "<string>http://app.test/login</string>",
 		"<string>http://app.test/seb/quit</string>", "<key>allowVideoCapture</key>")
+	// Only an administrator can choose another address for it.
+	code, _, _ = h.do(nil, "GET", "/seb/exams.seb?url=http://evil.test", nil)
+	expect(t, "general file, address without signing in", code, 403)
+	code, _, _ = h.do(&teacher, "GET", "/seb/exams.seb?url=http://evil.test", nil)
+	expect(t, "general file, address from a teacher", code, 403)
 
 	h.now = t0.Add(90 * time.Minute)
 	signed := func(path string) []string {
