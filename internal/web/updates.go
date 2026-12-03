@@ -72,7 +72,8 @@ func (s *Server) StartUpdateChecks(ctx context.Context) {
 		return
 	}
 	go func() {
-		timer := time.NewTimer(time.Minute)
+		// Right after start-up (once it's listening), then every 6 hours.
+		timer := time.NewTimer(3 * time.Second)
 		defer timer.Stop()
 		for {
 			select {

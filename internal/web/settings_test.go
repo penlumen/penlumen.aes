@@ -138,7 +138,8 @@ func TestSetupAndSettingsWriteTheSettingsFile(t *testing.T) {
 		"email": {"bello@school.test"}, "password": {"long enough"}, "confirm": {"long enough"}})
 	expect(t, "first administrator", code, http.StatusSeeOther)
 	_, body, _ = b.do("GET", "/settings", nil)
-	mustContain(t, "settings", body, "Address and time", "Not connected", file)
+	mustContain(t, "settings", body, "Address and time", "Not connected", file,
+		`href="/seb/exams.seb" download="Greenfield.seb">`, "Download Greenfield.seb", `href="seb://127.0.0.1:`, `/seb/exams.seb">Open Exams in Safe Exam Browser`, "https://github.com/safeexambrowser")
 
 	code, body, _ = b.do("POST", "/settings", url.Values{"port": {"9090"}, "base_url": {"http://localhost:8080"},
 		"timezone": {"Africa/Lagos"}, "action": {"save"}})

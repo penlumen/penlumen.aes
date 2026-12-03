@@ -27,6 +27,14 @@ const HeaderConfigKey = "X-SafeExamBrowser-ConfigKeyHash"
 // DownloadURL is where students get SEB.
 const DownloadURL = "https://safeexambrowser.org/download_en.html"
 
+// GitHubURL is SEB's releases on GitHub, for when its website can't be
+// reached.
+const GitHubURL = "https://github.com/safeexambrowser"
+
+// GeneralFile is the settings file for no exam in particular: SEB opens
+// Exams' sign-in page, and students pick their exam from there.
+const GeneralFile = "exams.seb"
+
 var keyPattern = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 
 // ParseKeys reads Config Keys pasted one per line (or separated by commas

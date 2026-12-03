@@ -324,6 +324,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, _ *auth.Us
 	d := s.settingsData(nil, map[string]string{})
 	d["Notice"] = r.URL.Query().Get("notice")
 	d["Live"], _ = s.store.LiveExams(r.Context(), s.now())
+	d["SEB"] = s.sebGeneral(r)
 	s.render(w, r, http.StatusOK, "settings.html", d)
 }
 
@@ -462,6 +463,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request, _ *auth.Us
 		f["client_secret"], f["webhook_secret"] = "", ""
 		d := s.settingsData(f, errs)
 		d["Live"] = live
+		d["SEB"] = s.sebGeneral(r)
 		s.render(w, r, http.StatusUnprocessableEntity, "settings.html", d)
 		return
 	}
