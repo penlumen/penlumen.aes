@@ -54,12 +54,25 @@ func TestSafeExamBrowser(t *testing.T) {
 		"kind": {"objective"}, "body": {"2 + 2?"}, "option": {"3", "4", "", ""}, "answer": {"1"}, "marks": {"1"}})
 	h.do(&teacher, "POST", "/assessments/"+id+"/status", url.Values{"action": {"schedule"}})
 	_, body, _ = h.do(&teacher, "GET", "/assessments/"+id, nil)
-	mustContain(t, "builder", body, "Required · Config Key checked", "/seb/"+id+".seb")
+	mustContain(t, "builder", body, "Required · Config Key checked", "/seb/"+id+".seb", `href="/seb/exams.seb"`, "https://github.com/safeexambrowser")
 
 	// The settings file SEB downloads itself, without signing in.
 	code, body, _ = h.do(nil, "GET", "/seb/"+id+".seb", nil)
 	expect(t, "seb file", code, 200)
 	mustContain(t, "seb file", body, "<string>http://app.test/take/"+id+"</string>", "<key>sendBrowserExamKey</key>")
+	// The general file opens the sign-in page, for any exam.
+	code, body, _ = h.do(nil, "GET", "/seb/exams.seb", nil)
+	expect(t, "general seb file", code, 200)
+	res, err := http.Get(h.srv.URL + "/seb/exams.seb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if got := res.Header.Get("Content-Disposition"); got != `attachment; filename=Greenfield.seb` {
+		t.Errorf("general file saved as %q, want the school's name", got)
+	}
+	mustContain(t, "general seb file", body, "<string>http://app.test/login</string>",
+		"<string>http://app.test/seb/quit</string>", "<key>allowVideoCapture</key>")
 
 	h.now = t0.Add(90 * time.Minute)
 	signed := func(path string) []string {
@@ -69,7 +82,8 @@ func TestSafeExamBrowser(t *testing.T) {
 	// An ordinary browser is turned away, with a button to open SEB.
 	code, body, _ = h.do(&amina, "GET", "/take/"+id, nil)
 	expect(t, "ordinary browser", code, 403)
-	mustContain(t, "ordinary browser", body, "Open this exam in Safe Exam Browser", "seb://app.test/seb/"+id+".seb")
+	mustContain(t, "ordinary browser", body, "Open this exam in Safe Exam Browser", "seb://app.test/seb/"+id+".seb",
+		`href="https://github.com/safeexambrowser"`)
 	code, _, _ = h.do(&amina, "POST", "/take/"+id+"/start", url.Values{"agree": {"on"}})
 	expect(t, "start outside SEB", code, 403)
 	// A fake SEB user agent doesn't pass when there's a Config Key.

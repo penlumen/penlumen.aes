@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"html/template"
 	"math/rand/v2"
+	"mime"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -106,14 +108,56 @@ func (s *Server) sebOK(w http.ResponseWriter, r *http.Request, a store.Assessmen
 		// is built here from the app's own address, so it's safe.
 		"LaunchURL":   template.URL(seb.LaunchURL(s.originFor(r) + "/seb/" + a.ID + ".seb")),
 		"DownloadURL": seb.DownloadURL,
+		"GitHubURL":   seb.GitHubURL,
 	})
 	return false
+}
+
+// sebFileName is what the general SEB settings file is saved as: the
+// school's name, e.g. "Penlumen Demo School.seb".
+func (s *Server) sebFileName(r *http.Request) string {
+	name := ""
+	if school, err := s.dir.School(r.Context()); err == nil {
+		name = strings.TrimSpace(unsafeFileChars.ReplaceAllString(school.Name, " "))
+		name = strings.Join(strings.Fields(name), " ")
+	}
+	if name == "" {
+		name = "Exams"
+	}
+	return name + ".seb"
+}
+
+// unsafeFileChars can't be in a file name on Windows or Mac.
+var unsafeFileChars = regexp.MustCompile(`[\\/:*?"<>|\x00-\x1f]+`)
+
+// sebGeneral is what pages show about the general SEB settings file: where
+// to download it, the name it's saved as, the link that opens it in SEB, and
+// where to get SEB.
+func (s *Server) sebGeneral(r *http.Request) map[string]any {
+	file := "/seb/" + seb.GeneralFile
+	return map[string]any{
+		"File":   file,
+		"SaveAs": s.sebFileName(r),
+		// Built here from the app's own address (html/template blocks seb://).
+		"Launch":   template.URL(seb.LaunchURL(s.originFor(r) + file)),
+		"Download": seb.DownloadURL,
+		"GitHub":   seb.GitHubURL,
+	}
 }
 
 // sebConfig is the exam's Safe Exam Browser settings file. SEB downloads it
 // itself (without the student's sign-in), so it holds nothing private: just
 // where the exam starts and how to leave.
 func (s *Server) sebConfig(w http.ResponseWriter, r *http.Request) {
+	origin := s.originFor(r)
+	if r.PathValue("file") == seb.GeneralFile {
+		// Any exam: SEB opens the sign-in page. Camera and microphone are
+		// allowed, for exams that monitor them.
+		w.Header().Set("Content-Type", "application/seb")
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": s.sebFileName(r)}))
+		w.Write(seb.Config(origin+"/login", origin+"/seb/quit", true))
+		return
+	}
 	id := strings.TrimSuffix(r.PathValue("file"), ".seb")
 	a, err := s.store.Assessment(r.Context(), id)
 	if err != nil || !a.Settings.RequireSEB || a.Status == "draft" {
@@ -122,7 +166,6 @@ func (s *Server) sebConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/seb")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+slug(a.Subject+" "+a.Title)+`.seb"`)
-	origin := s.originFor(r)
 	w.Write(seb.Config(origin+"/take/"+a.ID, origin+"/seb/quit", a.Settings.Proctoring))
 }
 
