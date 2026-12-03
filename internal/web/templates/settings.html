@@ -90,9 +90,16 @@
   <section class="card flex flex-col gap-4 p-6" id="seb" aria-labelledby="seb-title">
     <h2 id="seb-title" class="font-semibold">Safe Exam Browser</h2>
     <p class="text-sm text-muted">A settings file for any exam: Safe Exam Browser opens Exams' sign-in page, and students pick their exam from there. Put it on exam computers, or share the link. (Each exam that needs Safe Exam Browser also has its own file, on its page.)</p>
+    <form class="flex flex-col gap-2" method="get" action="{{.File}}">
+      <label class="text-sm font-medium" for="seb-url">Address students open Exams at</label>
+      <div class="flex flex-wrap items-center gap-2">
+        <input class="input min-w-0 flex-1 font-mono text-[13px] sm:max-w-sm" id="seb-url" name="url" type="text" value="{{.Address}}" required spellcheck="false" autocomplete="off" placeholder="http://192.168.1.20:8080" aria-describedby="seb-url-hint">
+        <button class="btn btn-outline btn-sm" type="submit">{{template "i-download"}}Download {{.SaveAs}}</button>
+      </div>
+      <p class="text-xs text-muted" id="seb-url-hint">Safe Exam Browser opens this address's sign-in page, so use the one that works on the exam computers, not localhost.</p>
+    </form>
     <div class="flex flex-wrap items-center gap-2">
-      <a class="btn btn-outline btn-sm" href="{{.File}}" download="{{.SaveAs}}">{{template "i-download"}}Download {{.SaveAs}}</a>
-      <a class="btn btn-outline btn-sm" href="{{.Launch}}">Open Exams in Safe Exam Browser</a>
+      <a class="btn btn-ghost btn-sm" href="{{.Launch}}">Open Exams in Safe Exam Browser on this computer</a>
     </div>
     <p class="text-sm text-muted">Get Safe Exam Browser (free, for Windows and Mac) from <a href="{{.Download}}" rel="noopener" target="_blank">its website</a> or <a href="{{.GitHub}}" rel="noopener" target="_blank">GitHub</a>.</p>
     <p class="text-xs text-muted">An exam that checks a Config Key only accepts its own file's key. Use the general file with exams set to check the browser only, or add this file's key too.</p>

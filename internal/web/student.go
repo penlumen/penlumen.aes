@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"mime"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -130,14 +131,30 @@ func (s *Server) sebFileName(r *http.Request) string {
 // unsafeFileChars can't be in a file name on Windows or Mac.
 var unsafeFileChars = regexp.MustCompile(`[\\/:*?"<>|\x00-\x1f]+`)
 
+// sebOrigin reads the address typed for the general SEB file, e.g.
+// "192.168.1.20:8080" or "https://exams.school.ng", down to its scheme and
+// host.
+func sebOrigin(addr string) (string, bool) {
+	addr = strings.TrimSpace(addr)
+	if !strings.Contains(addr, "://") {
+		addr = "http://" + addr
+	}
+	u, err := url.Parse(addr)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
+		return "", false
+	}
+	return u.Scheme + "://" + u.Host, true
+}
+
 // sebGeneral is what pages show about the general SEB settings file: where
 // to download it, the name it's saved as, the link that opens it in SEB, and
 // where to get SEB.
 func (s *Server) sebGeneral(r *http.Request) map[string]any {
 	file := "/seb/" + seb.GeneralFile
 	return map[string]any{
-		"File":   file,
-		"SaveAs": s.sebFileName(r),
+		"File":    file,
+		"SaveAs":  s.sebFileName(r),
+		"Address": s.originFor(r),
 		// Built here from the app's own address (html/template blocks seb://).
 		"Launch":   template.URL(seb.LaunchURL(s.originFor(r) + file)),
 		"Download": seb.DownloadURL,
@@ -152,7 +169,21 @@ func (s *Server) sebConfig(w http.ResponseWriter, r *http.Request) {
 	origin := s.originFor(r)
 	if r.PathValue("file") == seb.GeneralFile {
 		// Any exam: SEB opens the sign-in page. Camera and microphone are
-		// allowed, for exams that monitor them.
+		// allowed, for exams that monitor them. An administrator downloading
+		// it from Settings says which address students use; anyone else gets
+		// the address it was downloaded from.
+		if addr := r.URL.Query().Get("url"); addr != "" {
+			if u := s.currentUser(r); u == nil || !u.IsAdmin() {
+				s.fail(w, r, http.StatusForbidden, "Only an administrator can choose the address in the Safe Exam Browser file.")
+				return
+			}
+			o, ok := sebOrigin(addr)
+			if !ok {
+				s.fail(w, r, http.StatusBadRequest, "That isn't a web address. Type the address students open Exams at, e.g. http://192.168.1.20:8080.")
+				return
+			}
+			origin = o
+		}
 		w.Header().Set("Content-Type", "application/seb")
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": s.sebFileName(r)}))
 		w.Write(seb.Config(origin+"/login", origin+"/seb/quit", true))
