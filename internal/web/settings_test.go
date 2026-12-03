@@ -15,6 +15,7 @@ import (
 	"github.com/penlumen/penlumen.ams/internal/auth"
 	"github.com/penlumen/penlumen.ams/internal/config"
 	"github.com/penlumen/penlumen.ams/internal/db"
+	"github.com/penlumen/penlumen.ams/internal/store"
 )
 
 func TestIssuerFromAPIAddress(t *testing.T) {
@@ -151,4 +152,31 @@ func TestSetupAndSettingsWriteTheSettingsFile(t *testing.T) {
 		"timezone": {"Mars/Base"}})
 	expect(t, "bad settings", code, http.StatusUnprocessableEntity)
 	mustContain(t, "bad settings", body, "from 1 to 65535", "Pick a time zone")
+
+	// While an exam is live, the connection to Penlumen School can't change.
+	st := store.New(pool)
+	now := time.Now()
+	examID, err := st.CreateAssessment(ctx, store.Assessment{SchoolUUID: "school-1", BranchUUID: "branch-1",
+		Subject: "Mathematics", Title: "Mock", Kind: "exam", CountsTowards: "examination", ReportMarks: 60,
+		DurationMinutes: 30, OpensAt: now.Add(-time.Minute), ClosesAt: now.Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetStatus(ctx, examID, []string{"draft"}, "scheduled"); err != nil {
+		t.Fatal(err)
+	}
+	_, body, _ = b.do("GET", "/settings", nil)
+	mustContain(t, "settings while live", body, "data-live-lock", "Mathematics · Mock")
+	code, body, _ = b.do("POST", "/settings", url.Values{"port": {"8080"}, "base_url": {"http://localhost:8080"},
+		"timezone": {"UTC"}, "portal_url": {"https://other.school.test"}, "action": {"save"}})
+	expect(t, "change the portal while live", code, http.StatusUnprocessableEntity)
+	mustContain(t, "change the portal while live", body, "Mathematics · Mock is live. Change the Penlumen School connection once it has closed.")
+	if strings.Contains(read(), "other.school.test") {
+		t.Fatal("the portal changed during a live exam")
+	}
+	// Other settings still save.
+	code, body, _ = b.do("POST", "/settings", url.Values{"port": {"8080"}, "base_url": {"http://localhost:8080"},
+		"timezone": {"Africa/Lagos"}, "action": {"save"}})
+	expect(t, "save other settings while live", code, http.StatusOK)
+	mustContain(t, "save other settings while live", body, "Settings saved")
 }

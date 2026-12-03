@@ -381,6 +381,11 @@ type Question struct {
 	Marks    float64
 	// Guide tells the marker what earns marks (theory).
 	Guide string
+	// GroupID is the group it's in (with its description), if any.
+	GroupID string
+	// Group, for a question read from a file: the group it goes in, by
+	// title (with the description the file gives it). Not saved as such.
+	Group *Group
 }
 
 func (q Question) IsTheory() bool { return q.Kind == "theory" }
@@ -388,10 +393,11 @@ func (q Question) IsTheory() bool { return q.Kind == "theory" }
 func (s *Store) Questions(ctx context.Context, assessmentID string) ([]Question, error) {
 	rows, err := s.c().query(ctx, `
 		SELECT q.id, s.kind, q.position, q.body, q.options, q.answer, q.marks,
-		       coalesce(q.marking_guide, '')
+		       coalesce(q.marking_guide, ''), q.group_id
 		FROM questions q JOIN sections s ON s.id = q.section_id
+		LEFT JOIN question_groups g ON g.id = q.group_id
 		WHERE s.assessment_id = $1
-		ORDER BY s.position, q.position`, assessmentID)
+		ORDER BY s.position, coalesce(g.position, q.position), q.position`, assessmentID)
 	if err != nil {
 		return nil, err
 	}
@@ -399,9 +405,11 @@ func (s *Store) Questions(ctx context.Context, assessmentID string) ([]Question,
 	var out []Question
 	for rows.Next() {
 		var q Question
-		if err := rows.Scan(&q.ID, &q.Kind, &q.Position, &q.Body, (*jsonList)(&q.Options), &q.Answer, &q.Marks, &q.Guide); err != nil {
+		var group sql.NullString
+		if err := rows.Scan(&q.ID, &q.Kind, &q.Position, &q.Body, (*jsonList)(&q.Options), &q.Answer, &q.Marks, &q.Guide, &group); err != nil {
 			return nil, err
 		}
+		q.GroupID = group.String
 		if q.Options == nil {
 			q.Options = []string{}
 		}
@@ -411,16 +419,34 @@ func (s *Store) Questions(ctx context.Context, assessmentID string) ([]Question,
 }
 
 // AddQuestion adds a question at the end of its section (objective or
-// theory, by q.Kind). Only drafts change.
+// theory, by q.Kind), or of its group (q.GroupID, which must be in that
+// section). Only drafts change.
 func (s *Store) AddQuestion(ctx context.Context, assessmentID string, q Question) error {
 	var options any
 	if q.Kind != "theory" {
 		options = jsonList(q.Options)
 	}
+	if q.GroupID != "" {
+		n, err := s.c().exec(ctx, `
+			INSERT INTO questions (id, section_id, position, body, options, answer, marks, marking_guide, group_id)
+			SELECT $8, s.id,
+			       coalesce((SELECT max(position) FROM questions WHERE group_id = g.id), 0) + 1,
+			       $2, $3, $4, $5, nullif($7, ''), g.id
+			FROM question_groups g JOIN sections s ON s.id = g.section_id
+			JOIN assessments a ON a.id = s.assessment_id
+			WHERE s.assessment_id = $1 AND s.kind = $6 AND a.status = 'draft' AND g.id = $9`,
+			assessmentID, q.Body, options, q.Answer, q.Marks, kindOr(q.Kind), q.Guide, newID(), q.GroupID)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrStatus
+		}
+		return nil
+	}
 	n, err := s.c().exec(ctx, `
 		INSERT INTO questions (id, section_id, position, body, options, answer, marks, marking_guide)
-		SELECT $8, s.id,
-		       coalesce((SELECT max(position) FROM questions WHERE section_id = s.id), 0) + 1,
+		SELECT $8, s.id, `+nextPosition+`,
 		       $2, $3, $4, $5, nullif($7, '')
 		FROM sections s JOIN assessments a ON a.id = s.assessment_id
 		WHERE s.assessment_id = $1 AND s.kind = $6 AND a.status = 'draft'

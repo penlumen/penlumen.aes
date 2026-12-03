@@ -503,6 +503,7 @@ type questionForm struct {
 	Answer  string
 	Marks   string
 	Guide   string
+	Group   string // the group it's in, if any
 	Error   string
 }
 
@@ -521,12 +522,20 @@ func (s *Server) editAssessment(w http.ResponseWriter, r *http.Request, user *au
 		return
 	}
 	obj, theory := blankForms()
+	// "Add a question" from a group: the new-question form starts in it.
+	if g := r.URL.Query().Get("group"); g != "" {
+		if r.URL.Query().Get("kind") == "theory" {
+			theory.Group = g
+		} else {
+			obj.Group = g
+		}
+	}
 	s.renderBuilder(w, r, http.StatusOK, a, obj, theory, r.URL.Query().Get("notice"), nil)
 }
 
 // formFor fills a question form from a saved question, to edit it.
 func formFor(q store.Question) questionForm {
-	qf := questionForm{ID: q.ID, Kind: q.Kind, Body: q.Body, Marks: strconv.FormatFloat(q.Marks, 'f', -1, 64), Guide: q.Guide}
+	qf := questionForm{ID: q.ID, Kind: q.Kind, Body: q.Body, Marks: strconv.FormatFloat(q.Marks, 'f', -1, 64), Guide: q.Guide, Group: q.GroupID}
 	if q.IsTheory() {
 		return qf
 	}
@@ -547,10 +556,40 @@ func (s *Server) renderBuilder(w http.ResponseWriter, r *http.Request, status in
 // renderBuilderEditing is renderBuilder with one question's edit form
 // showing a problem (edit.ID is that question).
 func (s *Server) renderBuilderEditing(w http.ResponseWriter, r *http.Request, status int, a store.Assessment, obj, theory questionForm, notice string, importErrors []questioncsv.RowError, edit questionForm) {
+	s.renderBuilderFull(w, r, status, a, obj, theory, notice, importErrors, edit, groupForm{})
+}
+
+// renderBuilderFull also takes a group form showing a problem (gedit).
+func (s *Server) renderBuilderFull(w http.ResponseWriter, r *http.Request, status int, a store.Assessment, obj, theory questionForm, notice string, importErrors []questioncsv.RowError, edit questionForm, gedit groupForm) {
 	questions, err := s.store.Questions(r.Context(), a.ID)
 	if err != nil {
 		s.failErr(w, r, err)
 		return
+	}
+	groups, err := s.store.Groups(r.Context(), a.ID)
+	if err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	// Each group's edit form, filled in; and the new-group forms.
+	groupForms := map[string]groupForm{}
+	var objGroups, theoryGroups []store.Group
+	for _, g := range groups {
+		groupForms[g.ID] = groupForm{ID: g.ID, Kind: g.Kind, Title: g.Title, Description: g.Description}
+		if g.IsTheory() {
+			theoryGroups = append(theoryGroups, g)
+		} else {
+			objGroups = append(objGroups, g)
+		}
+	}
+	newObjGroup, newTheoryGroup := groupForm{Kind: "objective"}, groupForm{Kind: "theory"}
+	switch {
+	case gedit.ID != "":
+		groupForms[gedit.ID] = gedit
+	case gedit.Kind == "theory":
+		newTheoryGroup = gedit
+	case gedit.Kind != "":
+		newObjGroup = gedit
 	}
 	// Each question's edit form, filled in.
 	forms := map[string]questionForm{}
@@ -578,6 +617,13 @@ func (s *Server) renderBuilderEditing(w http.ResponseWriter, r *http.Request, st
 		"Term":         s.termName(r.Context(), a.CalendarUUID),
 		"Objective":    objective,
 		"Theory":       written,
+		"ObjItems":     builderItems(questions, groups, "objective"),
+		"TheoryItems":  builderItems(questions, groups, "theory"),
+		"ObjGroups":    objGroups,
+		"TheoryGroups": theoryGroups,
+		"GroupForms":   groupForms,
+		"NewObjGroup":  newObjGroup,
+		"NewThGroup":   newTheoryGroup,
 		"ObjMarks":     objMarks,
 		"TheoryMarks":  theoryMarks,
 		"Q":            obj,
@@ -599,6 +645,7 @@ func readQuestion(r *http.Request) (store.Question, questionForm) {
 		Answer:  r.PostFormValue("answer"),
 		Marks:   strings.TrimSpace(r.PostFormValue("marks")),
 		Guide:   strings.TrimSpace(r.PostFormValue("guide")),
+		Group:   r.PostFormValue("group"),
 	}
 	if qf.Kind != "theory" {
 		qf.Kind = "objective"
@@ -606,7 +653,7 @@ func readQuestion(r *http.Request) (store.Question, questionForm) {
 	for len(qf.Options) < 4 {
 		qf.Options = append(qf.Options, "")
 	}
-	q := store.Question{Kind: qf.Kind, Body: qf.Body, Guide: qf.Guide}
+	q := store.Question{Kind: qf.Kind, Body: qf.Body, Guide: qf.Guide, GroupID: qf.Group}
 	marks, err := strconv.ParseFloat(qf.Marks, 64)
 	if err != nil || marks <= 0 || marks > 100 {
 		qf.Error = "Marks must be a number from 0.5 to 100."
@@ -699,6 +746,13 @@ func (s *Server) updateQuestion(w http.ResponseWriter, r *http.Request, user *au
 	if err := s.store.UpdateQuestion(r.Context(), a.ID, q); err != nil {
 		s.failErr(w, r, err)
 		return
+	}
+	// Moved into another group, or out of one.
+	if _, sent := r.PostForm["group"]; sent && q.GroupID != old.GroupID {
+		if err := s.store.MoveQuestion(r.Context(), a.ID, q.ID, q.GroupID); err != nil {
+			s.failErr(w, r, err)
+			return
+		}
 	}
 	http.Redirect(w, r, "/assessments/"+a.ID+"#q-"+q.ID, http.StatusSeeOther)
 }
@@ -821,7 +875,21 @@ func (s *Server) importQuestions(w http.ResponseWriter, r *http.Request, user *a
 		s.renderBuilder(w, r, http.StatusUnprocessableEntity, a, obj, theory, err.Error(), nil)
 		return
 	}
+	// Groups named in the file: one added for each, before its first question.
+	made := map[*store.Group]string{}
 	for _, q := range qs {
+		if g := q.Group; g != nil {
+			if _, ok := made[g]; !ok {
+				g.Description = richtext.FromText(g.Description)
+				id, err := s.store.AddGroup(r.Context(), a.ID, *g)
+				if err != nil {
+					s.failErr(w, r, err)
+					return
+				}
+				made[g] = id
+			}
+			q.GroupID = made[g]
+		}
 		if err := s.store.AddQuestion(r.Context(), a.ID, q); err != nil {
 			s.failErr(w, r, err)
 			return
@@ -865,9 +933,20 @@ func (s *Server) exportQuestions(w http.ResponseWriter, r *http.Request, user *a
 		s.failErr(w, r, err)
 		return
 	}
+	groups, err := s.store.Groups(r.Context(), a.ID)
+	if err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	byID := map[string]*store.Group{}
+	for i := range groups {
+		groups[i].Description = richtext.ToText(groups[i].Description)
+		byID[groups[i].ID] = &groups[i]
+	}
 	// The file holds the words; formatting and pictures stay in the app.
 	for i := range qs {
 		qs[i].Body = richtext.ToText(qs[i].Body)
+		qs[i].Group = byID[qs[i].GroupID]
 	}
 	sendCSV(w, slug(a.Subject+" "+a.Title)+"-questions.csv")
 	if err := questioncsv.Write(w, qs); err != nil {
@@ -900,10 +979,15 @@ func plural(n int, one, many string) string {
 // csvTemplate is an example file teachers can fill in.
 func (s *Server) csvTemplate(w http.ResponseWriter, r *http.Request, user *auth.User) {
 	zero := 0
+	comprehension := &store.Group{Title: "Comprehension 1", Description: "Ada walked to school in the rain. She was early."}
 	sendCSV(w, "questions-template.csv")
+	// An objective question, a group of two (the same group name on each
+	// row, the description on the first), then a theory question.
 	questioncsv.Write(w, []store.Question{
 		{Kind: "objective", Body: "Which part of the cell controls all its activities?",
 			Options: []string{"Nucleus", "Cytoplasm", "Cell membrane", "Vacuole"}, Answer: &zero, Marks: 2},
+		{Kind: "objective", Body: "Where did Ada go?", Options: []string{"School", "Market", "Church", "Home"}, Answer: &zero, Marks: 1, Group: comprehension},
+		{Kind: "objective", Body: "What was the weather like?", Options: []string{"Rainy", "Sunny", "Windy", "Cold"}, Answer: &zero, Marks: 1, Group: comprehension},
 		{Kind: "theory", Body: "State three differences between a plant cell and an animal cell.", Marks: 6,
 			Guide: "Cell wall, large vacuole, chloroplasts: 2 marks each"},
 	})

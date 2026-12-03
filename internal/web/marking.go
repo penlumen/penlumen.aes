@@ -58,6 +58,7 @@ type markItem struct {
 	Text    string
 	Score   *float64
 	Comment string
+	Group   *store.Group // shown (folded) with the group's first question
 }
 
 func (s *Server) marking(w http.ResponseWriter, r *http.Request, user *auth.User) {
@@ -130,8 +131,17 @@ func (s *Server) markItems(r *http.Request, a store.Assessment, attemptID string
 	if err != nil {
 		return nil, 0, 0, err
 	}
+	groups, err := s.store.Groups(r.Context(), a.ID)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	groupByID := map[string]*store.Group{}
+	for i := range groups {
+		groupByID[groups[i].ID] = &groups[i]
+	}
 	var items []markItem
 	var objScore, objMax float64
+	shown := map[string]bool{}
 	for _, q := range questions {
 		resp := responses[q.ID]
 		if !q.IsTheory() {
@@ -142,6 +152,9 @@ func (s *Server) markItems(r *http.Request, a store.Assessment, attemptID string
 			continue
 		}
 		item := markItem{Question: q, Score: resp.Score, Comment: resp.Comment}
+		if g := groupByID[q.GroupID]; g != nil && !shown[g.ID] {
+			item.Group, shown[g.ID] = g, true
+		}
 		if resp.Text != nil {
 			item.Text = *resp.Text
 		}

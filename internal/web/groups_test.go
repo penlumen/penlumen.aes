@@ -1,0 +1,164 @@
+package web
+
+import (
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/penlumen/penlumen.ams/internal/store"
+)
+
+// Questions can be grouped under a name and a description; a group's
+// questions stay together, come with the description on the exam page, and survive a CSV
+// round trip.
+func TestQuestionGroups(t *testing.T) {
+	h := newHarness(t)
+	t0 := h.now
+	local := func(d time.Duration) string { return t0.Add(d).Format(formTime) }
+	_, _, loc := h.do(&teacher, "POST", "/assessments", url.Values{
+		"title": {"English"}, "kind": {"exam"}, "subject": {"Basic Science"}, "class": {"class-2a"}, "term": {"term-1"},
+		"report_marks": {"60"}, "duration": {"30"}, "opens_at": {local(time.Hour)}, "closes_at": {local(2 * time.Hour)},
+		"shuffle_questions": {"on"}})
+	id := strings.TrimPrefix(loc, "/assessments/")
+	here := "/assessments/" + id
+	objective := func(body, group string) {
+		t.Helper()
+		code, page, _ := h.do(&teacher, "POST", here+"/questions", url.Values{"kind": {"objective"}, "body": {body},
+			"option": {"Yes", "No", "", ""}, "answer": {"0"}, "marks": {"1"}, "group": {group}})
+		if code != 303 {
+			t.Fatalf("add %q: %d\n%s", body, code, page)
+		}
+	}
+
+	// A group needs a name.
+	code, page, _ := h.do(&teacher, "POST", here+"/groups", url.Values{"kind": {"objective"}, "title": {" "}, "description": {"<p>x</p>"}})
+	expect(t, "group without a name", code, 422)
+	mustContain(t, "group without a name", page, "Give the group a name")
+
+	objective("Before any group?", "")
+	_, _, loc = h.do(&teacher, "POST", here+"/groups", url.Values{"kind": {"objective"}, "title": {"Comprehension 1"},
+		"description": {"<p>Ada walked to <b>school</b> in the rain.</p>"}})
+	group := strings.TrimPrefix(loc, here+"#g-")
+	if len(group) != 36 {
+		t.Fatalf("new group went to %q", loc)
+	}
+	objective("After the group", "")
+	objective("Who walked?", group)
+	objective("Was it raining?", group)
+
+	_, page, _ = h.do(&teacher, "GET", here+"?group="+group+"&kind=objective", nil)
+	mustContain(t, "builder", page, `id="g-`+group+`"`, "Group · questions 2–3", "Comprehension 1",
+		"Ada walked to <b>school</b> in the rain.", "Add a question to this group",
+		`<option value="`+group+`" selected>Comprehension 1</option>`)
+	// In order: the ungrouped one, the group (its two), then the one after.
+	order := regexp.MustCompile(`<div class="rich min-w-0">(?:<p>)?([^<]+)`).FindAllStringSubmatch(page, -1)
+	var got []string
+	for _, m := range order {
+		got = append(got, m[1])
+	}
+	if strings.Join(got, "|") != "Before any group?|Who walked?|Was it raining?|After the group" {
+		t.Fatalf("builder order = %v", got)
+	}
+
+	// Renamed; then a question moved out of the group and back in.
+	_, _, loc = h.do(&teacher, "POST", here+"/groups/"+group, url.Values{"title": {"Description A"}, "description": {"<p>Ada walked to school in the rain.</p>"}})
+	mustContain(t, "rename", loc, "#g-"+group)
+	qs, _ := h.store.Questions(t.Context(), id)
+	var after string
+	for _, q := range qs {
+		if strings.Contains(q.Body, "After the group") {
+			after = q.ID
+		}
+	}
+	code, _, _ = h.do(&teacher, "POST", here+"/questions/"+after, url.Values{"body": {"After the group"},
+		"option": {"Yes", "No", "", ""}, "answer": {"0"}, "marks": {"1"}, "group": {group}})
+	expect(t, "move into the group", code, 303)
+	qs, _ = h.store.Questions(t.Context(), id)
+	if qs[3].ID != after || qs[3].GroupID != group {
+		t.Fatalf("after moving in: last question %q in group %q", qs[3].Body, qs[3].GroupID)
+	}
+
+	// Deleting a group keeps its questions, unless asked.
+	for _, mode := range []string{"keep", "delete"} {
+		_, _, loc = h.do(&teacher, "POST", here+"/groups", url.Values{"kind": {"objective"}, "title": {"Temp " + mode}})
+		temp := strings.TrimPrefix(loc, here+"#g-")
+		objective("In temp "+mode, temp)
+		_, _, loc = h.do(&teacher, "POST", here+"/groups/"+temp+"/delete", url.Values{"questions": {mode}})
+		mustContain(t, "delete group "+mode, loc, "Group")
+		qs, _ = h.store.Questions(t.Context(), id)
+		var found *store.Question
+		for i := range qs {
+			if strings.Contains(qs[i].Body, "In temp "+mode) {
+				found = &qs[i]
+			}
+		}
+		switch {
+		case mode == "keep" && (found == nil || found.GroupID != "" || qs[len(qs)-1].ID != found.ID):
+			t.Fatalf("kept question: %+v", found)
+		case mode == "delete" && found != nil:
+			t.Fatal("the group's question wasn't deleted")
+		}
+	}
+	h.do(&teacher, "POST", here+"/questions/"+qs[len(qs)-1].ID+"/delete", url.Values{})
+
+	// CSV: the group and its description go out and come back.
+	_, csvText, _ := h.do(&teacher, "GET", here+"/questions.csv", nil)
+	mustContain(t, "export", csvText, ",group,description\n", "Description A,Ada walked to school in the rain.\n", ",Description A,\n")
+	code, page, _ = h.upload(&teacher, here+"/import",
+		"type,question,option_a,option_b,answer,marks,group,description\n"+
+			"objective,Q1?,A,B,A,1,Poem,Roses are red.\n"+
+			"objective,Q2?,A,B,B,1,poem,\n", nil)
+	expect(t, "import", code, 200)
+	mustContain(t, "import", page, "Imported 2 questions", "Poem", "Roses are red.")
+	groups, _ := h.store.Groups(t.Context(), id)
+	if len(groups) != 2 || groups[1].Title != "Poem" {
+		t.Fatalf("groups after import: %+v", groups)
+	}
+
+	// The exam: shuffled, but each group's questions stay together and in
+	// order, with the description.
+	h.do(&teacher, "POST", here+"/status", url.Values{"action": {"schedule"}})
+	h.now = t0.Add(70 * time.Minute)
+	h.do(&amina, "POST", "/take/"+id+"/start", url.Values{"agree": {"on"}})
+	_, page, _ = h.do(&amina, "GET", "/take/"+id, nil)
+	mustContain(t, "exam page", page, "data-description", "Description A", "Ada walked to school in the rain.", "Roses are red.")
+	if !regexp.MustCompile(`Description A<span class="font-normal text-muted"> · for questions (\d+)–(\d+)`).MatchString(page) {
+		t.Errorf("no question range on the description")
+	}
+
+	// Groups are locked with the questions once it's scheduled.
+	code, _, _ = h.do(&teacher, "POST", here+"/groups/"+group+"/delete", url.Values{"questions": {"keep"}})
+	if code == 303 {
+		t.Error("a scheduled exam's group was deleted")
+	}
+}
+
+func TestQuestionOrderKeepsGroupsTogether(t *testing.T) {
+	qs := []store.Question{{ID: "a"}, {ID: "g1", GroupID: "G"}, {ID: "g2", GroupID: "G"}, {ID: "g3", GroupID: "G"},
+		{ID: "b"}, {ID: "h1", GroupID: "H"}, {ID: "h2", GroupID: "H"}, {ID: "c"}}
+	if got := strings.Join(questionOrder(qs, false), ""); got != "ag1g2g3bh1h2c" {
+		t.Fatalf("unshuffled: %s", got)
+	}
+	for i := 0; i < 200; i++ {
+		got := strings.Join(questionOrder(qs, true), ",")
+		if !strings.Contains(got, "g1,g2,g3") || !strings.Contains(got, "h1,h2") || len(strings.Split(got, ",")) != 8 {
+			t.Fatalf("shuffled apart: %s", got)
+		}
+	}
+}
+
+// The downloadable template, row for row.
+func TestQuestionsTemplate(t *testing.T) {
+	h := newHarness(t)
+	_, body, _ := h.do(&teacher, "GET", "/questions-template.csv", nil)
+	want := "type,question,option_a,option_b,option_c,option_d,option_e,option_f,answer,marks,marking_guide,group,description\n" +
+		"objective,Which part of the cell controls all its activities?,Nucleus,Cytoplasm,Cell membrane,Vacuole,,,A,2,,,\n" +
+		"objective,Where did Ada go?,School,Market,Church,Home,,,A,1,,Comprehension 1,Ada walked to school in the rain. She was early.\n" +
+		"objective,What was the weather like?,Rainy,Sunny,Windy,Cold,,,A,1,,Comprehension 1,\n" +
+		"theory,State three differences between a plant cell and an animal cell.,,,,,,,,6,\"Cell wall, large vacuole, chloroplasts: 2 marks each\",,\n"
+	if body != want {
+		t.Fatalf("template:\n%s\nwant:\n%s", body, want)
+	}
+}

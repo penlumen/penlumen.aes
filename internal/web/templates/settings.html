@@ -30,6 +30,11 @@
         {{if .Connected}}<span class="rounded-full bg-ok-bg px-2.5 py-0.5 text-xs font-medium text-ok">Connected</span>
         {{else}}<span class="rounded-full bg-muted-bg px-2.5 py-0.5 text-xs font-medium text-muted">Not connected: Exams runs on its own</span>{{end}}
       </div>
+      {{if .Live}}
+      <p class="rounded-[10px] border border-warn-line bg-warn-bg px-3.5 py-3 text-sm text-warn" data-live-lock>
+        An exam is live ({{join .Live ", "}}), so the connection can't change until it closes. Students sign in through it, and scores go to it.
+      </p>
+      {{end}}
       {{if .Locked.connection}}
       <p class="text-sm text-muted">Set by this server's environment (SMS_ISSUER, SMS_CLIENT_ID, SMS_CLIENT_SECRET), so it can't be changed here.</p>
       {{else}}
@@ -39,16 +44,16 @@
         <span class="font-mono text-[13px] text-fg">{{.BaseURL}}/webhooks/ams</span> as its webhook.
       </p>
       <label class="field">API address <span class="hint">e.g. https://api.yourschool.com</span>
-        <input class="input" name="api" value="{{index .F "api"}}" inputmode="url">
+        <input class="input" name="api" value="{{index .F "api"}}" inputmode="url" {{if .Live}}readonly{{end}}>
         {{template "err" index .Errors "api"}}
       </label>
       <div class="grid gap-4 sm:grid-cols-2">
         <label class="field">Client ID {{if .Connected}}<span class="hint">Leave empty to remove it.</span>{{end}}
-          <input class="input" name="client_id" value="{{index .F "client_id"}}" autocomplete="off" spellcheck="false">
+          <input class="input" name="client_id" value="{{index .F "client_id"}}" autocomplete="off" spellcheck="false" {{if .Live}}readonly{{end}}>
           {{template "err" index .Errors "client_id"}}
         </label>
         <label class="field">Client secret {{if .Connected}}<span class="hint">Leave empty to keep it.</span>{{end}}
-          <input class="input" name="client_secret" type="password" autocomplete="off" {{if .Connected}}placeholder="••••••••"{{end}}>
+          <input class="input" name="client_secret" type="password" autocomplete="off" {{if .Connected}}placeholder="••••••••"{{end}} {{if .Live}}readonly{{end}}>
           {{template "err" index .Errors "client_secret"}}
         </label>
       </div>
@@ -59,14 +64,14 @@
       {{end}}
       <div class="grid gap-4 sm:grid-cols-2">
         <label class="field">Webhook secret {{if .HasWebhookSecret}}<span class="hint">Leave empty to keep it.</span>{{else}}<span class="hint">Optional.</span>{{end}}
-          <input class="input" name="webhook_secret" type="password" autocomplete="off" {{if .HasWebhookSecret}}placeholder="••••••••"{{end}} {{if .Locked.webhook_secret}}readonly{{end}}>
+          <input class="input" name="webhook_secret" type="password" autocomplete="off" {{if .HasWebhookSecret}}placeholder="••••••••"{{end}} {{if or .Locked.webhook_secret .Live}}readonly{{end}}>
         </label>
         <label class="field">Portal address <span class="hint">Linked from Exams.</span>
-          <input class="input" name="portal_url" value="{{index .F "portal_url"}}" inputmode="url" {{if .Locked.portal_url}}readonly{{end}}>
+          <input class="input" name="portal_url" value="{{index .F "portal_url"}}" inputmode="url" {{if or .Locked.portal_url .Live}}readonly{{end}}>
           {{template "err" index .Errors "portal_url"}}
         </label>
       </div>
-      {{if and .Connected (not .Locked.connection)}}
+      {{if and .Connected (not .Locked.connection) (not .Live)}}
       <div class="flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm text-muted">
         <button class="btn btn-outline btn-sm text-danger" type="submit" name="action" value="disconnect"
           onclick="return confirm('Disconnect Penlumen School? Exams keeps the people and classes it has, and runs on its own.')">Disconnect</button>

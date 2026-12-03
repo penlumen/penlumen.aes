@@ -188,6 +188,36 @@ type examQuestion struct {
 	Chosen  int    // -1 when not answered
 	Text    string
 	Flagged bool
+	// Group is the group it's in, with its description, and First and
+	// Last the numbers of the group's questions.
+	Group       *store.Group
+	First, Last int
+}
+
+// questionOrder is the order a student gets the questions in: as set, or
+// shuffled. A group's questions stay together and in order; the group moves
+// as one.
+func questionOrder(questions []store.Question, shuffle bool) []string {
+	var units [][]string
+	at := map[string]int{}
+	for _, q := range questions {
+		if q.GroupID != "" {
+			if i, ok := at[q.GroupID]; ok {
+				units[i] = append(units[i], q.ID)
+				continue
+			}
+			at[q.GroupID] = len(units)
+		}
+		units = append(units, []string{q.ID})
+	}
+	if shuffle {
+		rand.Shuffle(len(units), func(i, j int) { units[i], units[j] = units[j], units[i] })
+	}
+	var order []string
+	for _, u := range units {
+		order = append(order, u...)
+	}
+	return order
 }
 
 func (s *Server) renderExam(w http.ResponseWriter, r *http.Request, a store.Assessment, at store.Attempt) {
@@ -206,6 +236,15 @@ func (s *Server) renderExam(w http.ResponseWriter, r *http.Request, a store.Asse
 		q.Answer, q.Guide = nil, "" // never send the answer key to the browser
 		byID[q.ID] = q
 	}
+	groups, err := s.store.Groups(r.Context(), a.ID)
+	if err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	groupByID := map[string]*store.Group{}
+	for i := range groups {
+		groupByID[groups[i].ID] = &groups[i]
+	}
 	// Section A (objective) first, then B (theory), each in the student's order.
 	var list []examQuestion
 	for _, kind := range []string{"objective", "theory"} {
@@ -214,7 +253,7 @@ func (s *Server) renderExam(w http.ResponseWriter, r *http.Request, a store.Asse
 			if !ok || q.Kind != kind {
 				continue // deleted after the student started, or the other section
 			}
-			eq := examQuestion{Question: q, Number: len(list) + 1, Section: "A", Chosen: -1}
+			eq := examQuestion{Question: q, Number: len(list) + 1, Section: "A", Chosen: -1, Group: groupByID[q.GroupID]}
 			if q.IsTheory() {
 				eq.Section = "B"
 			}
@@ -229,6 +268,21 @@ func (s *Server) renderExam(w http.ResponseWriter, r *http.Request, a store.Asse
 			}
 			list = append(list, eq)
 		}
+	}
+	// Each group's question numbers, for "Questions 3–6".
+	for i := range list {
+		g := list[i].Group
+		if g == nil {
+			continue
+		}
+		first, last := i, i
+		for first > 0 && list[first-1].Group == g {
+			first--
+		}
+		for last < len(list)-1 && list[last+1].Group == g {
+			last++
+		}
+		list[i].First, list[i].Last = list[first].Number, list[last].Number
 	}
 	var objective, theory int
 	for _, q := range list {
@@ -279,13 +333,7 @@ func (s *Server) startAttempt(w http.ResponseWriter, r *http.Request, user *auth
 		s.failErr(w, r, err)
 		return
 	}
-	order := make([]string, len(questions))
-	for i, q := range questions {
-		order[i] = q.ID
-	}
-	if a.Settings.ShuffleQuestions {
-		rand.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
-	}
+	order := questionOrder(questions, a.Settings.ShuffleQuestions)
 	deadline := now.Add(time.Duration(a.DurationMinutes) * time.Minute)
 	if a.ClosesAt.Before(deadline) {
 		deadline = a.ClosesAt

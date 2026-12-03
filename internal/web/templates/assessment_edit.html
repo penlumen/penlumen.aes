@@ -50,33 +50,25 @@
           {{end}}
         </div>
 
-        {{range $i, $q := .Objective}}
-        <div class="flex scroll-mt-4 flex-col gap-3 rounded-[10px] border border-line px-4 py-3.5" id="q-{{$q.ID}}">
-          <div class="flex items-start justify-between gap-3">
-            {{template "q-body" (dict "N" (inc $i) "Body" $q.Body)}}
-            {{template "q-tools" (dict "Draft" $draft "ID" $id "Q" $q "N" (inc $i))}}
-          </div>
-          <ul class="grid grid-cols-1 gap-x-4 gap-y-1.5 text-fg-2 sm:grid-cols-2">
-            {{range $j, $o := $q.Options}}
-            <li class="group flex min-w-0 items-center gap-2 data-[right=true]:font-medium data-[right=true]:text-ok" data-right="{{isRight $q $j}}"><span class="inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-line-strong text-xs font-medium group-data-[right=true]:border-ok-solid group-data-[right=true]:bg-ok-solid group-data-[right=true]:text-white">{{letter $j}}</span><span>{{$o}}{{if isRight $q $j}}<span class="sr-only"> (right answer)</span>{{end}}</span></li>
-            {{end}}
-          </ul>
-          {{if $draft}}{{template "q-edit" (dict "ID" $id "Q" $q "F" (index $.Forms $q.ID) "N" (inc $i))}}{{end}}
-        </div>
+        {{range .ObjItems}}
+          {{if .Question}}{{template "b-question" (dict "Draft" $draft "ID" $id "Q" .Question "F" (index $.Forms .Question.ID) "Groups" $.ObjGroups)}}
+          {{else}}{{template "b-group" (dict "Draft" $draft "ID" $id "It" . "GF" (index $.GroupForms .Group.ID) "Forms" $.Forms "Groups" $.ObjGroups)}}{{end}}
         {{else}}
         <p class="text-muted">No objective questions yet.</p>
         {{end}}
 
         {{if $draft}}
-        <details class="group" {{if .Q.Error}}open{{end}}>
+        <details class="group" {{if or .Q.Error .Q.Group}}open{{end}}>
           <summary class="btn btn-outline w-full list-none border-dashed group-open:hidden [&::-webkit-details-marker]:hidden">{{template "i-plus"}}Add objective question</summary>
-          <form class="flex flex-col gap-4 rounded-[10px] border border-line p-4" method="post" action="/assessments/{{.A.ID}}/questions">
+          <form class="flex flex-col gap-4 rounded-[10px] border border-line p-4" method="post" action="/assessments/{{.A.ID}}/questions" id="new-objective">
             <input type="hidden" name="kind" value="objective">
             <h3 class="font-medium">New objective question</h3>
+            {{template "q-group-pick" (dict "Groups" .ObjGroups "F" .Q)}}
             {{template "q-fields" (dict "ID" $id "F" .Q "P" "new-obj")}}
             {{template "q-footer" (dict "F" .Q "Button" "Add question")}}
           </form>
         </details>
+        {{template "g-new" (dict "ID" $id "F" .NewObjGroup "Label" "objective")}}
         {{end}}
       </section>
 
@@ -85,29 +77,25 @@
           <h2 id="sec-b" class="font-medium">Section B · Theory</h2>
           <span class="text-xs text-muted">{{len .Theory}} questions · {{num .TheoryMarks}} marks · written answers, marked by a teacher</span>
         </div>
-        {{range $i, $q := .Theory}}
-        <div class="flex scroll-mt-4 flex-col gap-2 rounded-[10px] border border-line px-4 py-3.5" id="q-{{$q.ID}}">
-          <div class="flex items-start justify-between gap-3">
-            {{template "q-body" (dict "N" (inc $i) "Body" $q.Body)}}
-            {{template "q-tools" (dict "Draft" $draft "ID" $id "Q" $q "N" (inc $i))}}
-          </div>
-          {{with $q.Guide}}<p class="rounded-md bg-soft px-3 py-2 text-[13px] whitespace-pre-line text-fg-2"><span class="font-medium text-fg">Marking guide:</span> {{.}}</p>{{end}}
-          {{if $draft}}{{template "q-edit" (dict "ID" $id "Q" $q "F" (index $.Forms $q.ID) "N" (inc $i))}}{{end}}
-        </div>
+        {{range .TheoryItems}}
+          {{if .Question}}{{template "b-question" (dict "Draft" $draft "ID" $id "Q" .Question "F" (index $.Forms .Question.ID) "Groups" $.TheoryGroups)}}
+          {{else}}{{template "b-group" (dict "Draft" $draft "ID" $id "It" . "GF" (index $.GroupForms .Group.ID) "Forms" $.Forms "Groups" $.TheoryGroups)}}{{end}}
         {{else}}
         <p class="text-muted">No theory questions. Add one for essay answers.</p>
         {{end}}
 
         {{if $draft}}
-        <details class="group" {{if .T.Error}}open{{end}}>
+        <details class="group" {{if or .T.Error .T.Group}}open{{end}}>
           <summary class="btn btn-outline w-full list-none border-dashed group-open:hidden [&::-webkit-details-marker]:hidden">{{template "i-plus"}}Add theory question</summary>
-          <form class="flex flex-col gap-4 rounded-[10px] border border-line p-4" method="post" action="/assessments/{{.A.ID}}/questions">
+          <form class="flex flex-col gap-4 rounded-[10px] border border-line p-4" method="post" action="/assessments/{{.A.ID}}/questions" id="new-theory">
             <input type="hidden" name="kind" value="theory">
             <h3 class="font-medium">New theory question</h3>
+            {{template "q-group-pick" (dict "Groups" .TheoryGroups "F" .T)}}
             {{template "q-fields" (dict "ID" $id "F" .T "P" "new-theory")}}
             {{template "q-footer" (dict "F" .T "Button" "Add question")}}
           </form>
         </details>
+        {{template "g-new" (dict "ID" $id "F" .NewThGroup "Label" "theory")}}
         {{end}}
       </section>
     </div>
@@ -178,6 +166,21 @@
   </div>
 {{template "staff-end"}}
 <script src="/static/editor.js" defer></script>
+<script>
+  // Cancel closes the form it's in (the "Add…" or "Edit" button shows
+  // again) without reloading the page.
+  document.querySelectorAll("[data-close]").forEach(function (b) {
+    b.hidden = false;
+    b.addEventListener("click", function (e) {
+      var box = b.closest("details");
+      if (!box) return;
+      e.preventDefault();
+      box.open = false;
+      var summary = box.querySelector("summary");
+      if (summary) summary.focus();
+    });
+  });
+</script>
 {{template "foot"}}
 
 {{define "q-tools"}}
@@ -196,7 +199,10 @@
   <label class="field w-28">Marks
     <input class="input" name="marks" inputmode="decimal" value="{{.F.Marks}}">
   </label>
-  <button class="btn btn-primary" type="submit">{{.Button}}</button>
+  <div class="flex gap-2">
+    <button class="btn btn-outline" type="button" data-close hidden>Cancel</button>
+    <button class="btn btn-primary" type="submit">{{.Button}}</button>
+  </div>
 </div>
 {{end}}
 
@@ -239,15 +245,134 @@
   <summary class="btn btn-ghost btn-sm w-fit list-none px-2 text-muted group-open/edit:hidden [&::-webkit-details-marker]:hidden">{{template "i-edit"}}Edit<span class="sr-only"> question {{.N}}</span></summary>
   <form class="flex flex-col gap-4 rounded-[10px] border border-line bg-soft p-4" method="post" action="/assessments/{{.ID}}/questions/{{.Q.ID}}">
     <h3 class="font-medium">Edit question {{.N}}</h3>
+    {{template "q-group-pick" (dict "Groups" .Groups "F" .F)}}
     {{template "q-fields" (dict "ID" .ID "F" .F "P" (printf "q-%s" .Q.ID))}}
     <div class="flex flex-wrap items-end justify-between gap-3">
       <label class="field w-28">Marks
         <input class="input" name="marks" inputmode="decimal" value="{{.F.Marks}}">
       </label>
       <div class="flex gap-2">
-        <a class="btn btn-outline" href="/assessments/{{.ID}}#q-{{.Q.ID}}" data-edit-cancel>Cancel</a>
+        <a class="btn btn-outline" href="/assessments/{{.ID}}#q-{{.Q.ID}}" data-close>Cancel</a>
         <button class="btn btn-primary" type="submit">Save changes</button>
       </div>
+    </div>
+  </form>
+</details>
+{{end}}
+
+{{/* One question in the builder: (dict "Draft" "ID" assessmentID "Q"
+   builderQuestion "F" its edit form "Groups" its section's groups). */}}
+{{define "b-question"}}
+{{$q := .Q}}
+<div class="flex scroll-mt-4 flex-col gap-3 rounded-[10px] border border-line bg-card px-4 py-3.5" id="q-{{$q.ID}}">
+  <div class="flex items-start justify-between gap-3">
+    {{template "q-body" (dict "N" $q.N "Body" $q.Body)}}
+    {{template "q-tools" (dict "Draft" .Draft "ID" .ID "Q" $q.Question "N" $q.N)}}
+  </div>
+  {{if $q.IsTheory}}
+  {{with $q.Guide}}<p class="rounded-md bg-soft px-3 py-2 text-[13px] whitespace-pre-line text-fg-2"><span class="font-medium text-fg">Marking guide:</span> {{.}}</p>{{end}}
+  {{else}}
+  <ul class="grid grid-cols-1 gap-x-4 gap-y-1.5 text-fg-2 sm:grid-cols-2">
+    {{range $j, $o := $q.Options}}
+    <li class="group flex min-w-0 items-center gap-2 data-[right=true]:font-medium data-[right=true]:text-ok" data-right="{{isRight $q.Question $j}}"><span class="inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-line-strong text-xs font-medium group-data-[right=true]:border-ok-solid group-data-[right=true]:bg-ok-solid group-data-[right=true]:text-white">{{letter $j}}</span><span>{{$o}}{{if isRight $q.Question $j}}<span class="sr-only"> (right answer)</span>{{end}}</span></li>
+    {{end}}
+  </ul>
+  {{end}}
+  {{if .Draft}}{{template "q-edit" (dict "ID" .ID "Q" $q.Question "F" .F "N" $q.N "Groups" .Groups)}}{{end}}
+</div>
+{{end}}
+
+{{/* A group in the builder: its name, description and questions. (dict "Draft"
+   "ID" assessmentID "It" builderItem "GF" its edit form "Forms" question
+   edit forms "Groups" its section's groups). */}}
+{{define "b-group"}}
+{{$g := .It.Group}}{{$draft := .Draft}}{{$id := .ID}}{{$forms := .Forms}}{{$groups := .Groups}}
+<div class="flex scroll-mt-4 flex-col gap-3 rounded-[12px] border border-primary/30 bg-soft p-3.5" id="g-{{$g.ID}}">
+  <div class="flex flex-wrap items-start justify-between gap-3 px-1">
+    <div class="flex min-w-0 flex-col gap-0.5">
+      <span class="text-xs font-medium tracking-wide text-primary uppercase">Group{{if .It.Questions}} · questions {{.It.First}}{{if ne .It.First .It.Last}}–{{.It.Last}}{{end}}{{end}}</span>
+      <h3 class="font-medium">{{$g.Title}}</h3>
+    </div>
+    {{if $draft}}
+    <details class="group/gdel relative">
+      <summary class="btn btn-ghost btn-sm list-none px-2 text-muted hover:text-danger [&::-webkit-details-marker]:hidden" aria-label="Delete the group {{$g.Title}}">{{template "i-trash"}}</summary>
+      <form class="card absolute right-0 z-10 mt-2 flex w-72 flex-col gap-2.5 p-4 shadow-lg" method="post" action="/assessments/{{$id}}/groups/{{$g.ID}}/delete">
+        <p class="text-sm font-medium">Delete “{{$g.Title}}”?</p>
+        <label class="flex items-start gap-2 text-[13px]"><input class="mt-0.5 accent-primary" type="radio" name="questions" value="keep" checked> Keep its questions, as ordinary ones</label>
+        <label class="flex items-start gap-2 text-[13px]"><input class="mt-0.5 accent-danger" type="radio" name="questions" value="delete"> Delete its questions too</label>
+        <button class="btn btn-danger btn-sm" type="submit">Delete group</button>
+      </form>
+    </details>
+    {{end}}
+  </div>
+  {{if $g.Description}}
+  <details class="rounded-[10px] border border-line bg-card" open>
+    <summary class="cursor-pointer px-4 py-2.5 text-sm font-medium text-fg-2">Description</summary>
+    <div class="rich border-t border-line px-4 py-3 text-[15px] leading-relaxed">{{rich $g.Description}}</div>
+  </details>
+  {{else}}
+  <p class="px-1 text-[13px] text-muted">No description.</p>
+  {{end}}
+  {{if $draft}}
+  <details class="group/gedit px-1" {{if .GF.Error}}open{{end}}>
+    <summary class="btn btn-ghost btn-sm w-fit list-none px-2 text-muted group-open/gedit:hidden [&::-webkit-details-marker]:hidden">{{template "i-edit"}}Edit group<span class="sr-only"> {{$g.Title}}</span></summary>
+    <form class="flex flex-col gap-4 rounded-[10px] border border-line bg-card p-4" method="post" action="/assessments/{{$id}}/groups/{{$g.ID}}">
+      <h3 class="font-medium">Edit group</h3>
+      {{template "g-fields" (dict "ID" $id "F" .GF "P" (printf "g-%s" $g.ID))}}
+      <div class="flex justify-end gap-2">
+        <a class="btn btn-outline" href="/assessments/{{$id}}#g-{{$g.ID}}" data-close>Cancel</a>
+        <button class="btn btn-primary" type="submit">Save group</button>
+      </div>
+    </form>
+  </details>
+  {{end}}
+  <div class="flex flex-col gap-2.5">
+    {{range .It.Questions}}
+      {{template "b-question" (dict "Draft" $draft "ID" $id "Q" . "F" (index $forms .ID) "Groups" $groups)}}
+    {{else}}
+    <p class="px-1 text-[13px] text-muted">No questions in this group yet.</p>
+    {{end}}
+  </div>
+  {{if $draft}}<a class="btn btn-outline btn-sm w-fit border-dashed" href="/assessments/{{$id}}?group={{$g.ID}}&amp;kind={{$g.Kind}}#new-{{$g.Kind}}">{{template "i-plus"}}Add a question to this group</a>{{end}}
+</div>
+{{end}}
+
+{{/* The group a question goes in, when its section has groups. */}}
+{{define "q-group-pick"}}
+{{if .Groups}}
+{{$pick := .F.Group}}
+<label class="field">Group <span class="hint">Questions in a group come with its description, and stay together.</span>
+  <select class="input" name="group">
+    <option value="">Not in a group</option>
+    {{range .Groups}}<option value="{{.ID}}" {{if eq .ID $pick}}selected{{end}}>{{.Title}}</option>{{end}}
+  </select>
+</label>
+{{end}}
+{{end}}
+
+{{/* A group's name and description. */}}
+{{define "g-fields"}}
+{{template "error-box" .F.Error}}
+<label class="field">Name <span class="hint">e.g. Comprehension 1, or Section on maps</span>
+  <input class="input" name="title" value="{{.F.Title}}" maxlength="200" required>
+</label>
+<div class="field"><span>Description <span class="hint">Optional. What the group's questions share: a passage to read, instructions, a case study, a diagram…</span></span>
+  {{template "editor" (dict "Name" "description" "Value" .F.Description "Label" "Description" "Upload" (printf "/assessments/%s/images" .ID) "ID" (printf "%s-description" .P) "Rows" 10)}}
+</div>
+{{end}}
+
+{{/* Adding a group to a section: (dict "ID" assessmentID "F" groupForm
+   "Label" objective or theory). */}}
+{{define "g-new"}}
+<details class="group/gnew" {{if .F.Error}}open{{end}}>
+  <summary class="btn btn-ghost btn-sm w-full list-none text-muted group-open/gnew:hidden [&::-webkit-details-marker]:hidden">{{template "i-plus"}}Add a group</summary>
+  <form class="flex flex-col gap-4 rounded-[10px] border border-line p-4" method="post" action="/assessments/{{.ID}}/groups">
+    <input type="hidden" name="kind" value="{{.F.Kind}}">
+    <h3 class="font-medium">New {{.Label}} group</h3>
+    {{template "g-fields" (dict "ID" .ID "F" .F "P" (printf "new-%s-group" .F.Kind))}}
+    <div class="flex justify-end gap-2">
+      <button class="btn btn-outline" type="button" data-close hidden>Cancel</button>
+      <button class="btn btn-primary" type="submit">Add group</button>
     </div>
   </form>
 </details>

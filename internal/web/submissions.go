@@ -288,11 +288,19 @@ func (s *Server) changeAttempt(w http.ResponseWriter, r *http.Request, user *aut
 		return
 	}
 	action := r.PathValue("action")
-	if action != "reset" && action != "delete" {
+	if action != "reopen" && action != "delete" {
 		s.fail(w, r, http.StatusNotFound, "Unknown action.")
 		return
 	}
-	if r.PostFormValue("confirm") != "on" {
+	minutes, _ := strconv.Atoi(r.PostFormValue("minutes"))
+	switch {
+	case action == "reopen" && at.Status == "in_progress":
+		back(w, r, here, at.StudentName+" is still writing. Give them more time from Monitoring instead.")
+		return
+	case action == "reopen" && (minutes < 1 || minutes > 240):
+		back(w, r, here, "Choose from 1 to 240 minutes.")
+		return
+	case action == "delete" && r.PostFormValue("confirm") != "on":
 		back(w, r, here, "Tick the box to confirm, then try again.")
 		return
 	}
@@ -305,14 +313,14 @@ func (s *Server) changeAttempt(w http.ResponseWriter, r *http.Request, user *aut
 		}
 	}
 	var notice string
-	if action == "reset" {
-		// A full, fresh timer, even if the exam has ended: the student sits it again now.
-		deadline := s.now().Add(time.Duration(a.DurationMinutes) * time.Minute)
-		if err := s.store.ResetAttempt(r.Context(), at.ID, deadline); err != nil {
+	if action == "reopen" {
+		// Their answers stay; they carry on, even if the exam has ended.
+		deadline := s.now().Add(time.Duration(minutes) * time.Minute)
+		if err := s.store.ReopenAttempt(r.Context(), at.ID, deadline); err != nil {
 			s.failErr(w, r, err)
 			return
 		}
-		notice = fmt.Sprintf("Reset %s's exam: their answers are cleared and they have %d minutes from now to sit it again.", at.StudentName, a.DurationMinutes)
+		notice = fmt.Sprintf("Reopened %s's exam: they can carry on with their answers for %d %s from now.", at.StudentName, minutes, plural(minutes, "minute", "minutes"))
 	} else {
 		if err := s.store.DeleteAttempt(r.Context(), at.ID); err != nil {
 			s.failErr(w, r, err)

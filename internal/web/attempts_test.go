@@ -12,7 +12,7 @@ import (
 	"github.com/penlumen/penlumen.ams/internal/auth"
 )
 
-func TestResetAndDeleteAStudentsExam(t *testing.T) {
+func TestReopenAndDeleteAStudentsExam(t *testing.T) {
 	h := newHarness(t)
 	t0 := h.now
 	local := func(d time.Duration) string { return t0.Add(d).Format(formTime) }
@@ -55,30 +55,33 @@ func TestResetAndDeleteAStudentsExam(t *testing.T) {
 		t.Fatalf("old results link: %d to %q", code, loc)
 	}
 	_, body, _ := h.do(&teacher, "GET", "/assessments/"+id+"/submissions", nil)
-	mustContain(t, "submissions", body, "Submissions", "Manage", "Reset exam", "Delete exam", "Their score is on their report card")
+	mustContain(t, "submissions", body, "Submissions", "Manage", "Reopen exam", "Delete exam", "Their score is on their report card")
 
-	// --- Reset Amina, even though the exam has ended. ---
-	_, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/attempts/"+aminaAttempt+"/reset", url.Values{})
-	if !strings.Contains(loc, "Tick+the+box") {
-		t.Fatalf("reset without confirming went to %q", loc)
+	// --- Reopen Amina's, even though the exam has ended: her answers stay. ---
+	_, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/attempts/"+aminaAttempt+"/reopen", url.Values{"minutes": {"0"}})
+	if !strings.Contains(loc, "Choose+from+1+to+240") {
+		t.Fatalf("reopen without minutes went to %q", loc)
 	}
-	_, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/attempts/"+aminaAttempt+"/reset", url.Values{"confirm": {"on"}})
-	if !strings.Contains(loc, "Reset+Amina+Okafor") || !strings.Contains(loc, "taken+off+their+report+card") {
-		t.Fatalf("reset went to %q", loc)
+	_, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/attempts/"+aminaAttempt+"/reopen", url.Values{"minutes": {"15"}})
+	if !strings.Contains(loc, "Reopened+Amina+Okafor") || !strings.Contains(loc, "15+minutes") || !strings.Contains(loc, "taken+off+their+report+card") {
+		t.Fatalf("reopen went to %q", loc)
 	}
 	if got := h.school.withdrawn; len(got) != 1 || got[0] != "ams:"+id+"|student-1" {
 		t.Errorf("withdrawn = %v, want Amina's score only", got)
 	}
-	// She sits it again now, with a fresh 20 minutes and no answers.
+	// She carries on now, for 15 minutes, with her answer still chosen.
 	code, body, _ = h.do(&amina, "GET", "/take/"+id, nil)
-	expect(t, "after reset", code, 200)
-	mustContain(t, "after reset", body, `data-seconds-left="1200"`, "2 + 2?")
-	if chosen.MatchString(body) {
-		t.Error("her old answer is still chosen")
+	expect(t, "after reopen", code, 200)
+	mustContain(t, "after reopen", body, `data-seconds-left="900"`, "2 + 2?")
+	if !chosen.MatchString(body) {
+		t.Error("her answer was lost")
 	}
-	expect(t, "answer after reset", h.json(&amina, "/attempts/"+aminaAttempt+"/answers", fmt.Sprintf(`{"question_id":%q,"answer":1}`, q)), 200)
+	expect(t, "answer after reopen", h.json(&amina, "/attempts/"+aminaAttempt+"/answers", fmt.Sprintf(`{"question_id":%q,"answer":1}`, q)), 200)
 	_, body, _ = h.do(&teacher, "GET", "/assessments/"+id+"/submissions", nil)
-	mustContain(t, "results after reset", body, "Amina Okafor", "Writing")
+	mustContain(t, "results after reopen", body, "Amina Okafor", "Writing", "is still writing. To give them more time, use Monitoring.")
+	// Still writing: it can't be reopened again.
+	_, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/attempts/"+aminaAttempt+"/reopen", url.Values{"minutes": {"10"}})
+	mustContain(t, "reopen while writing", loc, "still+writing")
 
 	// --- Delete Tobi's completely. ---
 	_, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/attempts/"+tobiAttempt+"/delete", url.Values{"confirm": {"on"}})
