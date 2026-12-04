@@ -97,6 +97,9 @@ type Assessment struct {
 	// Worked out from its questions.
 	QuestionCount int
 	TotalMarks    float64
+	// TheoryAnswer is how many theory questions students answer ("answer
+	// any 4"); 0 means all of them.
+	TheoryAnswer int
 }
 
 // IsBoth: a CA + Examination assessment, recorded in both report columns.
@@ -144,8 +147,14 @@ const assessmentColumns = `
 	a.published_at, a.publish_report, a.class_uuid, a.subject_uuid,
 	(SELECT count(*) FROM questions q JOIN sections s ON s.id = q.section_id
 	 WHERE s.assessment_id = a.id),
-	coalesce((SELECT sum(q.marks) FROM questions q JOIN sections s ON s.id = q.section_id
-	          WHERE s.assessment_id = a.id), 0)`
+	coalesce((SELECT sum(x.marks) FROM (
+	            SELECT q.marks, s.answer_count AS n,
+	                   row_number() OVER (PARTITION BY s.id ORDER BY q.marks DESC, q.id) AS rn
+	            FROM questions q JOIN sections s ON s.id = q.section_id
+	            WHERE s.assessment_id = a.id) x
+	          WHERE x.n IS NULL OR x.rn <= x.n), 0),
+	coalesce((SELECT max(s.answer_count) FROM sections s
+	          WHERE s.assessment_id = a.id AND s.kind = 'theory'), 0)`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -157,6 +166,7 @@ func scanAssessment(row scanner) (Assessment, error) {
 		&a.Kind, &a.CountsTowards, &a.ReportMarks, &a.DurationMinutes,
 		&a.OpensAt, &a.ClosesAt, &a.Settings, &a.Status, &a.CreatedBy, &a.CreatedAt,
 		&a.PublishedAt, &publishReport, &a.ClassUUID, &a.SubjectUUID, &a.QuestionCount, &a.TotalMarks,
+		&a.TheoryAnswer,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, ErrNotFound
@@ -236,17 +246,21 @@ func (s *Store) FillSubjectUUIDs(ctx context.Context, classUUID string, ids map[
 
 // UpdateAssessment saves edited details. Only drafts and scheduled
 // assessments nobody has started can change this much; the caller checks.
-func (s *Store) UpdateAssessment(ctx context.Context, a Assessment) error {
+//
+// A correction (correct) also saves once students have started, until the
+// scores are sent.
+func (s *Store) UpdateAssessment(ctx context.Context, a Assessment, correct bool) error {
 	kind, counts, settings := a.stored()
 	n, err := s.c().exec(ctx, `
 		UPDATE assessments SET branch_uuid = $2, calendar_uuid = $3, subject = $4, title = $5,
 			kind = $6, counts_towards = $7, report_marks = $8, duration_minutes = $9,
 			opens_at = $10, closes_at = $11, settings = $12, class_uuid = $13, subject_uuid = $14,
 			updated_at = now()
-		WHERE id = $1 AND status IN ('draft', 'scheduled')
-		  AND NOT EXISTS (SELECT 1 FROM attempts t WHERE t.assessment_id = $1)`,
+		WHERE id = $1 AND (($15 AND status IN ('draft', 'scheduled', 'closed'))
+		  OR (status IN ('draft', 'scheduled')
+		      AND NOT EXISTS (SELECT 1 FROM attempts t WHERE t.assessment_id = $1)))`,
 		a.ID, a.BranchUUID, a.CalendarUUID, a.Subject, a.Title, kind, counts,
-		a.ReportMarks, a.DurationMinutes, a.OpensAt, a.ClosesAt, settings, a.ClassUUID, a.SubjectUUID)
+		a.ReportMarks, a.DurationMinutes, a.OpensAt, a.ClosesAt, settings, a.ClassUUID, a.SubjectUUID, correct)
 	if err != nil {
 		return err
 	}
@@ -462,17 +476,26 @@ func (s *Store) AddQuestion(ctx context.Context, assessmentID string, q Question
 }
 
 // UpdateQuestion saves an edited question (its text, options, right answer,
-// marks and marking guide; not its section). Only drafts change.
+// marks and marking guide; not its section). Drafts change freely; a
+// scheduled or ended assessment takes corrections until its scores are sent:
+// students who finished are marked again (an objective question by its
+// right answer now; a theory mark is cut to the question's marks if it's
+// now over), and their scores worked out again.
 func (s *Store) UpdateQuestion(ctx context.Context, assessmentID string, q Question) error {
 	var options any
 	if !q.IsTheory() {
 		options = jsonList(q.Options)
 	}
-	n, err := s.c().exec(ctx, `
+	tx, c, err := s.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	n, err := c.exec(ctx, `
 		UPDATE questions SET body = $3, options = $4, answer = $5, marks = $6, marking_guide = nullif($7, '')
 		WHERE id = $2 AND section_id IN (
 			SELECT s.id FROM sections s JOIN assessments a ON a.id = s.assessment_id
-			WHERE a.id = $1 AND a.status = 'draft')`,
+			WHERE a.id = $1 AND a.status IN ('draft', 'scheduled', 'closed'))`,
 		assessmentID, q.ID, q.Body, options, q.Answer, q.Marks, q.Guide)
 	if err != nil {
 		return err
@@ -480,7 +503,21 @@ func (s *Store) UpdateQuestion(ctx context.Context, assessmentID string, q Quest
 	if n == 0 {
 		return ErrStatus
 	}
-	return nil
+	finished := `attempt_id IN (SELECT id FROM attempts WHERE assessment_id = $1 AND status <> 'in_progress')`
+	if q.IsTheory() {
+		_, err = c.exec(ctx, `UPDATE responses SET score = $3
+			WHERE question_id = $2 AND score > $3 AND `+finished, assessmentID, q.ID, q.Marks)
+	} else {
+		_, err = c.exec(ctx, `UPDATE responses SET score = CASE WHEN answer = $3 THEN $4 ELSE 0 END
+			WHERE question_id = $2 AND answer IS NOT NULL AND `+finished, assessmentID, q.ID, q.Answer, q.Marks)
+	}
+	if err != nil {
+		return err
+	}
+	if err := recomputeFinished(ctx, c, assessmentID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Question finds one of an assessment's questions.
@@ -735,10 +772,67 @@ func (s *Store) FinishAttempt(ctx context.Context, attemptID, status string, mar
 	return tx.Commit()
 }
 
-// recomputeScore sets an attempt's score to the sum of its marked answers.
+// recomputeScore sets an attempt's score to the sum of its marked answers:
+// in a section where students answer any N, their N best.
 func recomputeScore(ctx context.Context, c conn, attemptID string) error {
 	_, err := c.exec(ctx, `UPDATE attempts SET score =
-		(SELECT coalesce(sum(score), 0) FROM responses WHERE attempt_id = $1)
+		(SELECT coalesce(sum(x.score), 0) FROM (
+		   SELECT r.score, s.answer_count AS n,
+		          row_number() OVER (PARTITION BY s.id ORDER BY r.score DESC, q.position, q.id) AS rn
+		   FROM responses r
+		   JOIN questions q ON q.id = r.question_id
+		   JOIN sections s ON s.id = q.section_id
+		   WHERE r.attempt_id = $1 AND r.score IS NOT NULL) x
+		 WHERE x.n IS NULL OR x.rn <= x.n)
 		WHERE id = $1`, attemptID)
 	return err
+}
+
+// SetTheoryAnswer sets how many theory questions students answer (0: all)
+// and works out again the scores of everyone who has finished. Students
+// still writing get theirs when they finish.
+func (s *Store) SetTheoryAnswer(ctx context.Context, assessmentID string, n int) error {
+	tx, c, err := s.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	count := sql.NullInt64{Int64: int64(n), Valid: n > 0}
+	if _, err := c.exec(ctx, `UPDATE sections SET answer_count = $2
+		WHERE assessment_id = $1 AND kind = 'theory'`, assessmentID, count); err != nil {
+		return err
+	}
+	if err := recomputeFinished(ctx, c, assessmentID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// recomputeFinished works out again the scores of everyone who has
+// finished the assessment.
+func recomputeFinished(ctx context.Context, c conn, assessmentID string) error {
+	rows, err := c.query(ctx, `SELECT id FROM attempts
+		WHERE assessment_id = $1 AND status <> 'in_progress'`, assessmentID)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := recomputeScore(ctx, c, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }

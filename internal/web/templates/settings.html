@@ -120,10 +120,19 @@
         <p class="font-medium">Exams {{.Latest.Version}} is available{{if not .Latest.Published.IsZero}} (published {{when .Latest.Published}}){{end}}.</p>
         {{with .Latest.Notes}}<p class="whitespace-pre-line text-fg-2">{{.}}</p>{{end}}
       </div>
+      {{if $.Live}}
+      <form class="flex flex-col gap-2 rounded-[10px] border border-warn-line bg-warn-bg px-4 py-3 text-sm text-warn" method="post" action="/settings/updates/install" data-update-live onsubmit="return confirm('An exam is live. Update and restart Exams anyway? Students lose the connection for a moment; their answers are kept on their computers and sent when it's back, and their time keeps running.')">
+        <p>An exam is live ({{join $.Live ", "}}), so updating waits until it closes. Students would lose the connection for a moment while Exams restarts.</p>
+        <p class="text-fg-2">If it can't wait (say the update fixes a problem in the exam), update anyway: answers are kept on students' computers and sent once Exams is back, and their time keeps running.</p>
+        <input type="hidden" name="force" value="1">
+        <button class="btn btn-outline w-fit" type="submit">Update anyway and restart</button>
+      </form>
+      {{else}}
       <form method="post" action="/settings/updates/install" onsubmit="return confirm('Update Exams now? It restarts, so anyone in an exam should wait a moment before carrying on.')">
         <button class="btn btn-primary" type="submit">Update now and restart</button>
         <span class="ml-2 text-xs text-muted">Best done when no exam is running. Students' answers are kept.</span>
       </form>
+      {{end}}
       {{else if .Error}}
       <p class="text-sm text-warn">Couldn't check for updates: {{.Error}}</p>
       {{else if .Latest}}

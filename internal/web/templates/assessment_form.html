@@ -2,7 +2,11 @@
 {{template "staff-start" .}}
   {{if .Existing}}
     {{template "back" (dict "Href" (printf "/assessments/%s" .Existing.ID) "Label" (printf "%s · %s" .Existing.Subject .Existing.Title))}}
+    {{if .Force}}
+    {{template "page-title" (dict "Title" "Correct details" "Sub" "Students can already see this exam.")}}
+    {{else}}
     {{template "page-title" (dict "Title" "Edit details" "Sub" "Change these until students can start.")}}
+    {{end}}
   {{else}}
     {{template "back" (dict "Href" "/" "Label" "Assessments")}}
     {{template "page-title" (dict "Title" "New assessment" "Sub" "Pick the class first; its subjects and terms follow.")}}
@@ -12,6 +16,15 @@
     <div class="flex min-w-0 flex-[999_1_460px] flex-col gap-4">
       {{if and .Choices.MineOnly (not .Choices.Classes)}}{{template "error-box" "No subjects are assigned to you yet. An administrator assigns each subject's teacher; then you can set assessments for it."}}{{end}}
       {{with .Form.Errors}}{{template "error-box" "Check the highlighted fields."}}{{end}}
+      {{if .Force}}
+      <div class="flex flex-col gap-2 rounded-[10px] border border-warn-line bg-warn-bg px-4 py-3 text-sm text-warn" data-force>
+        <input type="hidden" name="force" value="1">
+        <p class="font-medium">Students can already start, or are writing now.</p>
+        <p>Changes apply straight away. Students writing now keep their own time limit (add time from Monitoring), and see other changes when their page next loads. Changing the class or term moves the exam away from students who already started.</p>
+        <label class="flex cursor-pointer items-center gap-2.5 font-medium"><input class="size-4 accent-primary" type="checkbox" name="confirm"> I understand; save these changes anyway</label>
+        {{template "err" index .Form.Errors "confirm"}}
+      </div>
+      {{end}}
       <section class="card flex flex-col gap-4 p-6" aria-labelledby="what">
         <h2 id="what" class="font-medium">What it is</h2>
         {{if not .Existing}}

@@ -197,9 +197,9 @@ func TestTheoryCSVMonitorMarkingReports(t *testing.T) {
 	}
 	_, body, _ = h.do(&teacher, "GET", "/assessments/"+id, nil)
 	mustContain(t, "after reopening", body, "Live")
-	// Details are locked now that someone has sat it.
+	// Details are locked now that someone has sat it: only corrections.
 	_, _, loc = h.do(&teacher, "GET", "/assessments/"+id+"/details", nil)
-	if !strings.Contains(loc, "can%27t+change") && !strings.Contains(loc, "can't+change") {
+	if !strings.HasSuffix(loc, "/details?force=1") {
 		t.Fatalf("editing details after a start went to %q", loc)
 	}
 

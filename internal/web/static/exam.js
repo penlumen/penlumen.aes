@@ -19,6 +19,9 @@
   var timerBox = root.querySelector("[data-timer-box]");
   var answeredEl = root.querySelector("[data-answered]");
   var confirmBox = root.querySelector("[data-confirm]");
+  // "Answer any N" theory questions: how many count, and the status line.
+  var answerAny = parseInt(root.dataset.answerAny || "0", 10);
+  var anyStatus = root.querySelector("[data-any-status]");
   var pendingKey = "ams-pending-" + attempt;
   var current = 0;
   var submitting = false;
@@ -75,10 +78,14 @@
 
   // refreshNav updates the navigator, progress bar and word counts.
   function refreshNav() {
-    var answered = 0, flagged = 0;
+    var answered = 0, flagged = 0, theory = 0, theoryAnswered = 0;
     sections.forEach(function (s, i) {
       var st = stateOf(s);
       if (st.answered) answered++;
+      if (s.dataset.kind === "theory") {
+        theory++;
+        if (st.answered) theoryAnswered++;
+      }
       if (st.flagged) flagged++;
       navLinks[i].dataset.answered = st.answered;
       navLinks[i].dataset.flagged = st.flagged;
@@ -89,7 +96,18 @@
       if (count) count.textContent = words(st.text);
     });
     answeredEl.textContent = answered;
-    return { answered: answered, flagged: flagged };
+    // Theory questions beyond the N to answer aren't missing.
+    var missing = sections.length - answered;
+    if (answerAny > 0 && theory > answerAny) {
+      missing = (sections.length - theory) - (answered - theoryAnswered) + Math.max(0, answerAny - theoryAnswered);
+      anyStatus.querySelector("[data-any-count]").textContent = theoryAnswered;
+      var over = theoryAnswered > answerAny;
+      anyStatus.dataset.over = over;
+      anyStatus.lastChild.textContent = over
+        ? " theory answered: only your best " + answerAny + " count"
+        : " of " + answerAny + " theory answered";
+    }
+    return { answered: answered, flagged: flagged, missing: missing };
   }
 
   function readPending() {
@@ -256,7 +274,7 @@
   function openConfirm() {
     var counts = refreshNav();
     var gaps = confirmBox.querySelector("[data-confirm-gaps]");
-    var unanswered = sections.length - counts.answered;
+    var unanswered = counts.missing;
     confirmBox.querySelector("[data-confirm-answered]").textContent = counts.answered;
     gaps.hidden = unanswered === 0 && counts.flagged === 0;
     gaps.textContent = unanswered + " not answered · " + counts.flagged + " flagged for review";

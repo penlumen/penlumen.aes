@@ -12,7 +12,8 @@
       <p class="text-muted">{{.Class}} · {{.Term}} · {{len .Objective}} objective, {{len .Theory}} theory · {{num .A.TotalMarks}} marks</p>
     </div>
     <div class="flex flex-wrap gap-2">
-      {{if .CanEdit}}<a class="btn btn-outline" href="/assessments/{{.A.ID}}/details">{{template "i-edit"}}Edit details</a>{{end}}
+      {{if .CanEdit}}<a class="btn btn-outline" href="/assessments/{{.A.ID}}/details">{{template "i-edit"}}Edit details</a>
+      {{else if .Correct}}<a class="btn btn-outline" href="/assessments/{{.A.ID}}/details?force=1">{{template "i-edit"}}Correct details</a>{{end}}
       <a class="btn btn-outline" href="/assessments/{{.A.ID}}/questions.csv">{{template "i-download"}}Export CSV</a>
       {{if eq .Window "open"}}<a class="btn btn-outline" href="/monitor/{{.A.ID}}">{{template "i-pulse"}}Monitoring</a>{{end}}
       {{if not $draft}}<a class="btn btn-outline" href="/assessments/{{.A.ID}}/submissions">Submissions</a>{{end}}
@@ -20,6 +21,9 @@
   </div>
 
   {{template "notice" .Notice}}
+  {{if .Correct}}
+  <p class="rounded-[10px] border border-line bg-soft px-4 py-3 text-sm text-fg-2" data-correcting>Questions are locked because students can see this exam, but you can still <strong class="text-fg">correct</strong> them (text, options, right answer, marks) until the scores are sent. Students see a correction when their page next loads, and students who finished are marked again.</p>
+  {{end}}
   {{with .ImportErrors}}
   <div class="card flex flex-col gap-2 border-warn/40 p-4" role="alert">
     <span class="font-medium text-warn">These rows weren't imported</span>
@@ -51,8 +55,8 @@
         </div>
 
         {{range .ObjItems}}
-          {{if .Question}}{{template "b-question" (dict "Draft" $draft "ID" $id "Q" .Question "F" (index $.Forms .Question.ID) "Groups" $.ObjGroups)}}
-          {{else}}{{template "b-group" (dict "Draft" $draft "ID" $id "It" . "GF" (index $.GroupForms .Group.ID) "Forms" $.Forms "Groups" $.ObjGroups)}}{{end}}
+          {{if .Question}}{{template "b-question" (dict "Draft" $draft "Correct" $.Correct "ID" $id "Q" .Question "F" (index $.Forms .Question.ID) "Groups" $.ObjGroups)}}
+          {{else}}{{template "b-group" (dict "Draft" $draft "Correct" $.Correct "ID" $id "It" . "GF" (index $.GroupForms .Group.ID) "Forms" $.Forms "Groups" $.ObjGroups)}}{{end}}
         {{else}}
         <p class="text-muted">No objective questions yet.</p>
         {{end}}
@@ -75,11 +79,23 @@
       <section class="card flex flex-col gap-4 p-5" id="theory" aria-labelledby="sec-b">
         <div class="flex flex-col gap-0.5">
           <h2 id="sec-b" class="font-medium">Section B · Theory</h2>
-          <span class="text-xs text-muted">{{len .Theory}} questions · {{num .TheoryMarks}} marks · written answers, marked by a teacher</span>
+          <span class="text-xs text-muted">{{len .Theory}} questions · {{if .A.TheoryAnswer}}answer any {{.A.TheoryAnswer}} · each student's best {{.A.TheoryAnswer}} count{{else}}{{num .TheoryMarks}} marks{{end}} · written answers, marked by a teacher</span>
         </div>
+        {{if and .AnyChoices (or $draft .Correct)}}
+        <form class="flex flex-wrap items-center gap-2 text-sm" method="post" action="/assessments/{{.A.ID}}/theory-answer" data-theory-answer{{if not $draft}} onsubmit="return confirm('Students can already see this exam. Change how many theory questions they answer? Students writing see it when their page next loads, and the scores of students who finished are worked out again.')"{{end}}>
+          <label for="theory-answer">Students answer</label>
+          <select class="input h-9 w-auto" id="theory-answer" name="answer">
+            <option value="0">All {{len .Theory}}</option>
+            {{range .AnyChoices}}<option value="{{.}}" {{if eq . $.A.TheoryAnswer}}selected{{end}}>Any {{.}} of {{len $.Theory}}</option>{{end}}
+          </select>
+          <button class="btn btn-outline btn-sm" type="submit">Save</button>
+        </form>
+        {{else if .A.TheoryAnswer}}
+        <p class="text-sm text-fg-2">Students answer any {{.A.TheoryAnswer}} of {{len .Theory}}.</p>
+        {{end}}
         {{range .TheoryItems}}
-          {{if .Question}}{{template "b-question" (dict "Draft" $draft "ID" $id "Q" .Question "F" (index $.Forms .Question.ID) "Groups" $.TheoryGroups)}}
-          {{else}}{{template "b-group" (dict "Draft" $draft "ID" $id "It" . "GF" (index $.GroupForms .Group.ID) "Forms" $.Forms "Groups" $.TheoryGroups)}}{{end}}
+          {{if .Question}}{{template "b-question" (dict "Draft" $draft "Correct" $.Correct "ID" $id "Q" .Question "F" (index $.Forms .Question.ID) "Groups" $.TheoryGroups)}}
+          {{else}}{{template "b-group" (dict "Draft" $draft "Correct" $.Correct "ID" $id "It" . "GF" (index $.GroupForms .Group.ID) "Forms" $.Forms "Groups" $.TheoryGroups)}}{{end}}
         {{else}}
         <p class="text-muted">No theory questions. Add one for essay answers.</p>
         {{end}}
@@ -243,10 +259,15 @@
    "F" its form "N" its number). */}}
 {{define "q-edit"}}
 <details class="group/edit" {{if .F.Error}}open{{end}}>
-  <summary class="btn btn-ghost btn-sm w-fit list-none px-2 text-muted group-open/edit:hidden [&::-webkit-details-marker]:hidden">{{template "i-edit"}}Edit<span class="sr-only"> question {{.N}}</span></summary>
-  <form class="flex flex-col gap-4 rounded-[10px] border border-line bg-soft p-4" method="post" action="/assessments/{{.ID}}/questions/{{.Q.ID}}">
-    <h3 class="font-medium">Edit question {{.N}}</h3>
+  <summary class="btn btn-ghost btn-sm w-fit list-none px-2 text-muted group-open/edit:hidden [&::-webkit-details-marker]:hidden">{{template "i-edit"}}{{if .Correct}}Correct{{else}}Edit{{end}}<span class="sr-only"> question {{.N}}</span></summary>
+  <form class="flex flex-col gap-4 rounded-[10px] border border-line bg-soft p-4" method="post" action="/assessments/{{.ID}}/questions/{{.Q.ID}}"{{if .Correct}} onsubmit="return confirm('Students can already see this exam. Save this correction? Students who finished are marked again.')"{{end}}>
+    <h3 class="font-medium">{{if .Correct}}Correct{{else}}Edit{{end}} question {{.N}}</h3>
+    {{if .Correct}}
+    <input type="hidden" name="force" value="1">
+    <p class="text-[13px] text-warn">Students can already see this exam. Students writing see the correction when their page next loads; students who finished are marked again with the new right answer and marks.</p>
+    {{else}}
     {{template "q-group-pick" (dict "Groups" .Groups "F" .F)}}
+    {{end}}
     {{template "q-fields" (dict "ID" .ID "F" .F "P" (printf "q-%s" .Q.ID))}}
     <div class="flex flex-wrap items-end justify-between gap-3">
       <label class="field w-28">Marks
@@ -279,7 +300,7 @@
     {{end}}
   </ul>
   {{end}}
-  {{if .Draft}}{{template "q-edit" (dict "ID" .ID "Q" $q.Question "F" .F "N" $q.N "Groups" .Groups)}}{{end}}
+  {{if or .Draft .Correct}}{{template "q-edit" (dict "ID" .ID "Q" $q.Question "F" .F "N" $q.N "Groups" .Groups "Correct" (not .Draft))}}{{end}}
 </div>
 {{end}}
 
@@ -287,7 +308,7 @@
    "ID" assessmentID "It" builderItem "GF" its edit form "Forms" question
    edit forms "Groups" its section's groups). */}}
 {{define "b-group"}}
-{{$g := .It.Group}}{{$draft := .Draft}}{{$id := .ID}}{{$forms := .Forms}}{{$groups := .Groups}}
+{{$g := .It.Group}}{{$draft := .Draft}}{{$correct := .Correct}}{{$id := .ID}}{{$forms := .Forms}}{{$groups := .Groups}}
 <div class="flex scroll-mt-4 flex-col gap-3 rounded-[12px] border border-primary/30 bg-soft p-3.5" id="g-{{$g.ID}}">
   <div class="flex flex-wrap items-start justify-between gap-3 px-1">
     <div class="flex min-w-0 flex-col gap-0.5">
@@ -329,7 +350,7 @@
   {{end}}
   <div class="flex flex-col gap-2.5">
     {{range .It.Questions}}
-      {{template "b-question" (dict "Draft" $draft "ID" $id "Q" . "F" (index $forms .ID) "Groups" $groups)}}
+      {{template "b-question" (dict "Draft" $draft "Correct" $correct "ID" $id "Q" . "F" (index $forms .ID) "Groups" $groups)}}
     {{else}}
     <p class="px-1 text-[13px] text-muted">No questions in this group yet.</p>
     {{end}}

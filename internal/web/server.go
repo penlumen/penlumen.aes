@@ -199,6 +199,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /assessments/{id}/details", s.staff(s.saveDetails))
 	mux.HandleFunc("POST /assessments/{id}/questions", s.staff(s.addQuestion))
 	mux.HandleFunc("POST /assessments/{id}/questions/{qid}", s.staff(s.updateQuestion))
+	mux.HandleFunc("POST /assessments/{id}/theory-answer", s.staff(s.setTheoryAnswer))
 	mux.HandleFunc("POST /assessments/{id}/questions/{qid}/delete", s.staff(s.deleteQuestion))
 	mux.HandleFunc("POST /assessments/{id}/groups", s.staff(s.addGroup))
 	mux.HandleFunc("POST /assessments/{id}/groups/{gid}", s.staff(s.updateGroup))
@@ -459,11 +460,17 @@ func (s *Server) failErr(w http.ResponseWriter, r *http.Request, err error) {
 // back redirects to path with a message shown at the top of the page.
 func back(w http.ResponseWriter, r *http.Request, path, notice string) {
 	if notice != "" {
+		path, frag, _ := strings.Cut(path, "#")
 		sep := "?"
 		if strings.Contains(path, "?") {
 			sep = "&"
 		}
 		path += sep + "notice=" + url.QueryEscape(notice)
+		if frag != "" {
+			path += "#" + frag
+		}
+		http.Redirect(w, r, path, http.StatusSeeOther)
+		return
 	}
 	http.Redirect(w, r, path, http.StatusSeeOther)
 }
