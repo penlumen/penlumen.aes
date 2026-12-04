@@ -1,11 +1,12 @@
 // Camera, sound and screen monitoring, for exams that turn it on.
 //
-// Everything runs on the student's computer. The camera and screen are only
-// turned into a photo when something looks wrong (leaving the page, talking
-// or noise, a device being turned off), plus one photo of the student when
-// they first start. Sound is measured for loudness, and only when talking or
-// noise is heard is a short recording sent: the few seconds before it (kept
-// in memory, never sent otherwise) and the seconds after.
+// Everything runs on the student's computer. The camera (with its sound)
+// and the screen are recorded in short pieces kept in memory; only when
+// something looks wrong (leaving the page, talking or noise, a device being
+// turned off) are the seconds before and after sent, as video. Otherwise
+// nothing is sent, except one photo of the student when they first start,
+// and, while an invigilator is watching live, a small picture of the camera
+// and screen about once a second (shown, never kept).
 (function () {
   "use strict";
 
@@ -17,8 +18,11 @@
   var NOISE_LOUD = 6;          // loud readings in the window that raise an alert
   var NOISE_EVERY = 60000;     // at most one noise alert a minute
   var PHOTO_WIDTH = 640;
-  var SOUND_PIECE = 5000;      // sound kept in memory, in pieces this long
-  var SOUND_AFTER = 15000;     // recorded after talking or noise is heard
+  var CLIP_PIECE = 10000;      // video kept in memory, in pieces this long
+  var CLIP_AFTER = 10000;      // recorded after an alert
+  var CLIP_GAP = 30000;        // at most one clip every 30 seconds
+  var LIVE_EVERY = 1000;       // a live picture this often while watched
+  var LIVE_ASK = 4;            // otherwise, ask every 4 × LIVE_EVERY
 
   function supported() {
     return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && navigator.mediaDevices.getDisplayMedia);
@@ -30,7 +34,11 @@
     return navigator.mediaDevices.getUserMedia({ video: { width: 640 }, audio: true })
       .then(function (s) {
         media = s;
-        return navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "monitor" }, audio: false });
+        // A few frames a second is plenty to see what's on screen, and keeps
+        // the recording small.
+        return navigator.mediaDevices.getDisplayMedia({
+          video: { displaySurface: "monitor", width: { max: 1280 }, frameRate: { ideal: 5, max: 10 } }, audio: false
+        });
       })
       .then(function (s) {
         screen = s;
@@ -185,85 +193,133 @@
   window.addEventListener("online", sendEvents);
   setInterval(sendEvents, 10000);
 
-  // ---------- Sound recordings ----------
+  // ---------- Clips ----------
 
-  // The sound is recorded in short pieces, each a whole file; only the last
-  // one is kept, in memory. When talking or noise is heard, that piece (the
-  // seconds before) and the current one, carried on for SOUND_AFTER, are
-  // sent.
-  var recorder = null, soundBefore = null;
-  function recordingOptions() {
-    var types = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+  // Each of the camera (with its sound) and the screen is recorded in
+  // pieces of CLIP_PIECE, each a whole file; only the last one is kept, in
+  // memory. On an alert, that piece (the seconds before) and the current one,
+  // carried on for CLIP_AFTER, are sent.
+  function clipOptions(source) {
+    var types = source === "camera"
+      ? ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"]
+      : ["video/webm;codecs=vp8", "video/webm", "video/mp4"];
+    var o = { videoBitsPerSecond: source === "camera" ? 250000 : 300000 };
+    if (source === "camera") o.audioBitsPerSecond = 32000;
     for (var i = 0; i < types.length; i++) {
       if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(types[i])) {
-        return { mimeType: types[i], audioBitsPerSecond: 32000 };
+        o.mimeType = types[i];
+        break;
       }
     }
-    return { audioBitsPerSecond: 32000 };
+    return o;
   }
-  function sendSound(blob) {
+  function sendClip(source, reason, blob) {
     if (!blob || !blob.size) return;
-    fetch("/attempts/" + attempt + "/recording?reason=noise", {
+    fetch("/attempts/" + attempt + "/recording?source=" + source + "&reason=" + reason, {
       method: "POST", credentials: "same-origin", body: blob,
-      headers: { "Content-Type": blob.type || "audio/webm", "Accept": "application/json" }
+      headers: { "Content-Type": blob.type || "video/webm", "Accept": "application/json" }
     }).catch(function () {});
   }
-  function recordSound(stream) {
-    if (!window.MediaRecorder || stream.getAudioTracks().length === 0) return;
-    var audio = new MediaStream(stream.getAudioTracks());
-    soundBefore = null;
+  var clippers = {};
+  function recordClips(source, stream) {
+    if (!window.MediaRecorder || !live(stream, "video")) return;
+    var c = { source: source, stream: stream, recorder: null, before: null };
+    clippers[source] = c;
     function piece() {
-      if (!current || current.media !== stream || !live(stream, "audio")) { recorder = null; return; }
+      if (clippers[source] !== c || !live(stream, "video")) { c.recorder = null; return; }
       var r, chunks = [];
-      try { r = new MediaRecorder(audio, recordingOptions()); } catch (e) { recorder = null; return; }
+      try { r = new MediaRecorder(stream, clipOptions(source)); } catch (e) { c.recorder = null; return; }
       r.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
       r.onstop = function () {
-        var blob = new Blob(chunks, { type: (r.mimeType || "audio/webm").split(";")[0] });
+        clearTimeout(r.timer);
+        var blob = new Blob(chunks, { type: (r.mimeType || "video/webm").split(";")[0] });
         if (r.keep) {
-          sendSound(soundBefore);
-          sendSound(blob);
-          soundBefore = null;
+          sendClip(source, r.keep, c.before);
+          sendClip(source, r.keep, blob);
+          c.before = null;
         } else {
-          soundBefore = blob;
+          c.before = blob;
         }
         piece();
       };
-      r.start();
-      recorder = r;
-      r.timer = setTimeout(function () { if (r.state === "recording") r.stop(); }, SOUND_PIECE);
+      try { r.start(); } catch (e) { c.recorder = null; return; }
+      c.recorder = r;
+      r.timer = setTimeout(function () { if (r.state === "recording") r.stop(); }, CLIP_PIECE);
     }
     piece();
   }
-  // keepSound: talking or noise was heard, so this piece is kept and sent.
-  function keepSound() {
-    var r = recorder;
-    if (!r || r.keep || r.state !== "recording") return;
-    r.keep = true;
-    clearTimeout(r.timer);
-    r.timer = setTimeout(function () { if (r.state === "recording") r.stop(); }, SOUND_AFTER);
+  // keepClips: something looked wrong, so the seconds before and after are
+  // sent. A device that was just turned off sends what it recorded last.
+  var lastClip = 0;
+  function keepClips(reason) {
+    var now = Date.now();
+    if (now - lastClip < CLIP_GAP) return;
+    lastClip = now;
+    Object.keys(clippers).forEach(function (source) {
+      var c = clippers[source], r = c.recorder;
+      if (r && r.state === "recording" && !r.keep) {
+        r.keep = reason;
+        clearTimeout(r.timer);
+        r.timer = setTimeout(function () { if (r.state === "recording") r.stop(); }, CLIP_AFTER);
+      } else if (!r && c.before) {
+        sendClip(source, reason, c.before);
+        c.before = null;
+      }
+    });
   }
 
-  function photo(video, source, reason) {
-    if (!video.videoWidth) return;
-    var scale = Math.min(1, PHOTO_WIDTH / video.videoWidth);
+  // ---------- Photos and live pictures ----------
+
+  function picture(video, width, quality, done) {
+    if (!video.videoWidth) { done(null); return; }
+    var scale = Math.min(1, width / video.videoWidth);
     var canvas = document.createElement("canvas");
     canvas.width = Math.round(video.videoWidth * scale);
     canvas.height = Math.round(video.videoHeight * scale);
     canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob(function (blob) {
+    canvas.toBlob(done, "image/jpeg", quality);
+  }
+
+  // One photo of the student at the start, to check who is sitting it.
+  function startPhoto() {
+    picture(camVideo, PHOTO_WIDTH, 0.6, function (blob) {
       if (!blob) return;
-      fetch("/attempts/" + attempt + "/snapshot?source=" + source + "&reason=" + reason, {
+      fetch("/attempts/" + attempt + "/snapshot?source=camera&reason=start", {
         method: "POST", credentials: "same-origin", body: blob,
         headers: { "Content-Type": "image/jpeg", "Accept": "application/json" }
       }).catch(function () {});
-    }, "image/jpeg", 0.6);
+    });
   }
 
-  // Something looked wrong: one photo of the student, one of the screen.
-  function evidence(reason) {
-    if (current && live(current.media, "video")) photo(camVideo, "camera", reason);
-    if (current && live(current.screen, "video")) photo(screenVideo, "screen", reason);
+  // Live view: ask now and then whether an invigilator is watching; while
+  // one is, send a small picture of the camera and of the screen each second.
+  var watched = false, liveBusy = false, liveTicks = 0;
+  function sendLive(source, blob) {
+    return fetch("/attempts/" + attempt + "/live?source=" + source, {
+      method: "POST", credentials: "same-origin", body: blob || "",
+      headers: { "Content-Type": "image/jpeg", "Accept": "application/json" }
+    }).then(function (res) { return res.ok ? res.json() : { watching: false }; })
+      .then(function (st) { watched = !!st.watching; })
+      .catch(function () { watched = false; });
   }
+  setInterval(function () {
+    if (!current || liveBusy) return;
+    liveTicks++;
+    if (!watched && liveTicks % LIVE_ASK !== 0) return;
+    liveBusy = true;
+    if (!watched) {
+      sendLive("camera", null).then(function () { liveBusy = false; });
+      return;
+    }
+    picture(camVideo, 320, 0.5, function (cam) {
+      picture(screenVideo, 960, 0.5, function (scr) {
+        Promise.all([
+          live(current.media, "video") ? sendLive("camera", cam) : null,
+          live(current.screen, "video") ? sendLive("screen", scr) : null
+        ]).then(function () { liveBusy = false; });
+      });
+    });
+  }, LIVE_EVERY);
 
   function live(stream, kind) {
     return !!stream && stream.getTracks().some(function (t) { return t.kind === kind && t.readyState === "live"; });
@@ -271,7 +327,8 @@
 
   function lost(kind) {
     event(kind);
-    evidence(kind);
+    // Let the stopped recording finish first, so it's sent too.
+    setTimeout(function () { keepClips(kind); }, 600);
     banner.hidden = false;
   }
 
@@ -297,8 +354,7 @@
         lastNoise = now;
         recent = [];
         event("noise");
-        evidence("noise");
-        keepSound();
+        keepClips("noise");
       }
     }, 200);
   }
@@ -317,12 +373,12 @@
     s.media.getAudioTracks().forEach(function (t) { t.addEventListener("ended", function () { lost("mic_off"); }); });
     s.screen.getVideoTracks().forEach(function (t) { t.addEventListener("ended", function () { lost("screen_off"); }); });
     listenForNoise(s.media);
-    recordSound(s.media);
+    recordClips("camera", s.media);
+    recordClips("screen", s.screen);
     event("monitoring_on");
     if (firstTime) {
       firstTime = false;
-      // One photo of the student at the start, to check who is sitting it.
-      setTimeout(function () { photo(camVideo, "camera", "start"); }, 1500);
+      setTimeout(startPhoto, 1500);
     }
   }
 
@@ -332,9 +388,9 @@
       .catch(function (err) { statusEl.textContent = explain(err); });
   }
 
-  // Leaving the page: the screen shows where they went.
+  // Leaving the page: the screen recording shows where they went.
   document.addEventListener("visibilitychange", function () {
-    if (document.hidden) setTimeout(function () { if (document.hidden) evidence("left_page"); }, 1500);
+    if (document.hidden) setTimeout(function () { if (document.hidden) keepClips("left_page"); }, 1500);
   });
 
   gateBtn.addEventListener("click", function () { ask(gateStatus); });

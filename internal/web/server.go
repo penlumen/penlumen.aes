@@ -77,6 +77,7 @@ type Server struct {
 	caCert    []byte
 	httpsPort string
 	updates   updateState
+	live      liveFrames
 }
 
 func New(o Options) *Server {
@@ -228,7 +229,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /monitor/{id}/time", s.staff(s.addTime))
 	mux.HandleFunc("GET /monitor/{id}/students/{attempt}", s.staff(s.evidence))
 	mux.HandleFunc("GET /snapshots/{id}", s.staff(s.snapshotImage))
-	mux.HandleFunc("GET /recordings/{id}", s.staff(s.recordingAudio))
+	mux.HandleFunc("GET /recordings/{id}", s.staff(s.recordingMedia))
+	mux.HandleFunc("GET /monitor/{id}/students/{attempt}/view/{source}", s.staff(s.liveFrame))
 	mux.HandleFunc("GET /monitor/{id}/students/{attempt}/live", s.staff(s.evidenceLive))
 	mux.HandleFunc("POST /monitor/{id}/students/{attempt}/delete", s.staff(s.deleteEvidence))
 	mux.HandleFunc("POST /evidence/{kind}/{item}/delete", s.staff(s.deleteEvidenceItem))
@@ -247,6 +249,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /attempts/{id}/ping", s.student(s.ping))
 	mux.HandleFunc("POST /attempts/{id}/snapshot", s.student(s.snapshot))
 	mux.HandleFunc("POST /attempts/{id}/recording", s.student(s.recording))
+	mux.HandleFunc("POST /attempts/{id}/live", s.student(s.liveUpload))
 	mux.HandleFunc("POST /attempts/{id}/images", s.student(s.uploadAnswerImage))
 	mux.HandleFunc("GET /images/{id}", s.requireUser(false, func(*auth.User) bool { return true }, s.image))
 	mux.HandleFunc("POST /attempts/{id}/submit", s.student(s.submitAttempt))

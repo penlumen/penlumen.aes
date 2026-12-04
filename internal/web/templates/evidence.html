@@ -4,28 +4,94 @@
   <div class="flex flex-wrap items-end justify-between gap-4">
     <div class="flex flex-col gap-1">
       <h1 class="text-xl font-semibold">{{.Attempt.StudentName}}</h1>
-      <p class="text-muted">{{.Attempt.RegNumber}} · alerts, photos and sound from this exam · deleted when their score is sent to Penlumen School, or on {{when .DeleteOn}}</p>
+      <p class="text-muted">{{.Attempt.RegNumber}} · alerts and video clips from this exam · deleted when their score is sent to Penlumen School, or on {{when .DeleteOn}}</p>
     </div>
     {{if not .Writing}}
-    <form method="post" action="/monitor/{{.A.ID}}/students/{{.Attempt.ID}}/delete" onsubmit="return confirm('Delete all of {{.Attempt.StudentName}}\'s photos, sound recordings and alerts from this exam? This can\'t be undone.')">
+    <form method="post" action="/monitor/{{.A.ID}}/students/{{.Attempt.ID}}/delete" onsubmit="return confirm('Delete all of {{.Attempt.StudentName}}\'s clips, photos and alerts from this exam? This can\'t be undone.')">
       <button class="btn btn-outline text-danger" type="submit">{{template "i-trash"}}Delete all evidence</button>
     </form>
     {{end}}
   </div>
   {{template "notice" .Notice}}
 
+  {{if and .Writing .A.Settings.Proctoring}}
+  <section class="card flex flex-col gap-3 p-5" aria-labelledby="live-title" data-live-view="/monitor/{{.A.ID}}/students/{{.Attempt.ID}}/view/">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-col">
+        <h2 id="live-title" class="font-medium">Live view</h2>
+        <p class="text-xs text-muted">Their camera and screen now, about once a second, without sound. Not recorded.</p>
+      </div>
+      <button class="btn btn-outline btn-sm" type="button" data-live-toggle aria-pressed="false">Watch live</button>
+    </div>
+    <div class="grid gap-3 sm:grid-cols-2" hidden data-live-panes>
+      <figure class="flex flex-col gap-1.5">
+        <div class="flex aspect-video items-center justify-center overflow-hidden rounded-[10px] border border-line bg-black"><img class="h-full w-full object-contain" alt="Live camera of the student" hidden data-live-img="camera"><span class="text-xs text-white/70" data-live-wait="camera">Waiting for their camera…</span></div>
+        <figcaption class="text-xs text-muted">Camera</figcaption>
+      </figure>
+      <figure class="flex flex-col gap-1.5">
+        <div class="flex aspect-video items-center justify-center overflow-hidden rounded-[10px] border border-line bg-black"><img class="h-full w-full object-contain" alt="Live screen of the student" hidden data-live-img="screen"><span class="text-xs text-white/70" data-live-wait="screen">Waiting for their screen…</span></div>
+        <figcaption class="text-xs text-muted">Screen</figcaption>
+      </figure>
+    </div>
+  </section>
+  <script>
+    // Live view: fetch the latest pictures each second while on.
+    (function () {
+      var box = document.querySelector("[data-live-view]");
+      var btn = box.querySelector("[data-live-toggle]");
+      var panes = box.querySelector("[data-live-panes]");
+      var timer = null, busy = false;
+      function show(source) {
+        var img = box.querySelector('[data-live-img="' + source + '"]');
+        var wait = box.querySelector('[data-live-wait="' + source + '"]');
+        return fetch(box.dataset.liveView + source, { credentials: "same-origin", cache: "no-store" })
+          .then(function (r) { return r.status === 200 ? r.blob() : null; })
+          .then(function (blob) {
+            if (!blob) { img.hidden = true; wait.hidden = false; return; }
+            var old = img.src;
+            img.src = URL.createObjectURL(blob);
+            if (old.indexOf("blob:") === 0) URL.revokeObjectURL(old);
+            img.hidden = false; wait.hidden = true;
+          })
+          .catch(function () {});
+      }
+      function tick() {
+        if (busy || document.hidden) return;
+        busy = true;
+        Promise.all([show("camera"), show("screen")]).then(function () { busy = false; });
+      }
+      btn.addEventListener("click", function () {
+        var on = !timer;
+        if (on) { tick(); timer = setInterval(tick, 1000); } else { clearInterval(timer); timer = null; }
+        panes.hidden = !on;
+        btn.textContent = on ? "Stop watching" : "Watch live";
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      // From the monitor's "Watch live".
+      if (/[?&]watch=1/.test(location.search)) btn.click();
+    })();
+  </script>
+  {{end}}
+
   <div data-evidence="/monitor/{{.A.ID}}/students/{{.Attempt.ID}}/live" aria-live="polite">
     {{template "evidence-list" .}}
   </div>
   <script>
-    // New alerts, photos and recordings appear by themselves (every 5 s),
-    // but not while a recording is playing.
+    // New alerts and clips appear by themselves (every 5 s), but not while
+    // a clip is playing. A clip in parts (before and after the alert) plays
+    // on into the next part.
     (function () {
       var box = document.querySelector("[data-evidence]");
       var last = box.innerHTML;
+      box.addEventListener("ended", function (e) {
+        var v = e.target, parts = (v.dataset.parts || "").split(" ").filter(Boolean);
+        var next = parts.indexOf(v.getAttribute("src")) + 1;
+        if (next > 0 && next < parts.length) { v.src = parts[next]; v.play().catch(function () {}); }
+        else if (parts.length > 1) { v.src = parts[0]; }
+      }, true);
       setInterval(function () {
         if (document.hidden) return;
-        var playing = Array.prototype.some.call(box.querySelectorAll("audio"), function (a) { return !a.paused; });
+        var playing = Array.prototype.some.call(box.querySelectorAll("audio, video"), function (a) { return !a.paused; });
         if (playing) return;
         fetch(box.dataset.evidence, { credentials: "same-origin" })
           .then(function (r) { return r.ok ? r.text() : null; })
@@ -50,6 +116,25 @@
         <span class="font-medium">{{.Label}}</span>
         <span class="text-xs text-muted tabular-nums">{{clock .At}}</span>
       </div>
+      {{if or .Camera .Screen}}
+      <div class="grid gap-3 sm:grid-cols-2">
+        {{range $src, $parts := (dict "Camera" .Camera "Screen" .Screen)}}{{if $parts}}
+        <figure class="flex flex-col gap-1.5">
+          <video class="aspect-video w-full rounded-[10px] border border-line bg-black object-contain" controls preload="metadata" playsinline src="/recordings/{{(index $parts 0).ID}}" data-parts="{{range $parts}}/recordings/{{.ID}} {{end}}" aria-label="{{$src}} video{{if eq $src "Camera"}}, with sound{{end}}"></video>
+          <figcaption class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+            <span class="font-medium text-fg-2">{{$src}}{{if eq $src "Camera"}} and sound{{end}}</span>
+            {{range $i, $c := $parts}}
+            <span class="inline-flex items-center gap-1 tabular-nums">{{if eq (len $parts) 1}}Clip{{else if eq $i 0}}Before{{else}}After{{end}} · {{clock $c.TakenAt}}
+              <form class="inline" method="post" action="/evidence/recording/{{$c.ID}}/delete" onsubmit="return confirm('Delete this clip? This can\'t be undone.')">
+                <button class="btn btn-ghost btn-sm h-6 px-1 text-danger" type="submit" aria-label="Delete the {{lower $src}} clip from {{clock $c.TakenAt}}">{{template "i-trash"}}</button>
+              </form>
+            </span>
+            {{end}}
+          </figcaption>
+        </figure>
+        {{end}}{{end}}
+      </div>
+      {{end}}
       {{if .Clips}}
       <div class="flex flex-col gap-2">
         {{range .Clips}}
@@ -77,13 +162,13 @@
         </figure>
         {{end}}
       </div>
-      {{else if not .Clips}}
-      <p class="text-[13px] text-muted">No photo or recording with this alert.</p>
+      {{else if not (or .Clips .Camera .Screen)}}
+      <p class="text-[13px] text-muted">No clip with this alert.</p>
       {{end}}
     </li>
     {{end}}
   </ol>
   {{else}}
-  {{template "empty" "No alerts, photos or recordings for this student."}}
+  {{template "empty" "No alerts or clips for this student."}}
   {{end}}
 {{end}}

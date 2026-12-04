@@ -73,14 +73,14 @@ func TestCameraSoundAndScreenMonitoring(t *testing.T) {
 	id := create("Monitored exam", true)
 	plain := create("Plain test", false)
 	_, body, _ := h.do(&teacher, "GET", "/assessments/"+id, nil)
-	mustContain(t, "builder", body, "Camera, sound and screen", "Photos on alerts · kept 30 days")
+	mustContain(t, "builder", body, "Camera, sound and screen", "Video clips on alerts · kept 30 days")
 
 	h.now = t0.Add(70 * time.Minute)
 
 	// The start page explains it and keeps Start locked until the check passes.
 	_, body, _ = h.do(&amina, "GET", "/take/"+id, nil)
 	mustContain(t, "start page", body, "This exam uses your camera, microphone and screen",
-		"a short sound recording is kept too", "30 days after the exam closes", "data-proctor-check", "disabled data-proctor-gate", "/static/proctor.js")
+		"a short video of your camera (with sound) and of your screen is kept", "30 days after the exam closes", "data-proctor-check", "disabled data-proctor-gate", "/static/proctor.js")
 	_, body, _ = h.do(&amina, "GET", "/take/"+plain, nil)
 	if strings.Contains(body, "data-proctor") {
 		t.Fatal("an exam without monitoring asks for the camera")
@@ -146,27 +146,51 @@ func TestCameraSoundAndScreenMonitoring(t *testing.T) {
 	expect(t, "sound on a plain exam", clip(attemptID(plainBody), "noise", webm), 400)
 	expect(t, "sound before", clip(attempt, "noise", webm), 204)
 	expect(t, "sound after", clip(attempt, "noise", webm), 204)
+	// Video of the camera (with its sound) and of the screen, before and
+	// after the alert.
+	video := func(source, reason string, media []byte) int {
+		code, _ := h.post(&amina, fmt.Sprintf("/attempts/%s/recording?source=%s&reason=%s", attempt, source, reason), "video/webm", media)
+		return code
+	}
+	camBefore := append([]byte{0x1A, 0x45, 0xDF, 0xA3}, bytes.Repeat([]byte{0x43}, 64)...)
+	expect(t, "unknown source", video("microwave", "noise", webm), 400)
+	expect(t, "ogg isn't video", video("camera", "noise", []byte("OggS....")), 400)
+	expect(t, "too big", video("camera", "noise", append(webm, make([]byte, maxRecording)...)), 400)
+	expect(t, "camera before", video("camera", "noise", camBefore), 204)
+	expect(t, "camera after", video("camera", "noise", webm), 204)
+	expect(t, "screen before", video("screen", "noise", webm), 204)
+	expect(t, "screen after", video("screen", "noise", webm), 204)
 	expect(t, "screen stopped", ping("/attempts/"+attempt+"/ping?event=screen_off"), 204)
 
 	_, body, _ = h.do(&amina, "GET", "/take/"+id, nil)
 	mustContain(t, "exam page after sharing", body, `data-monitored="true"`)
 
 	_, body, _ = h.do(&teacher, "GET", "/monitor/"+id+"/live", nil)
-	mustContain(t, "monitor", body, "Talking or noise 1×", "Stopped sharing 1×", "Evidence · 3 photos · 2 recordings",
+	mustContain(t, "monitor", body, "Talking or noise 1×", "Stopped sharing 1×", "Evidence · 3 photos · 6 clips",
 		"Not sharing camera, mic or screen")
 	// Shared again (say after reconnecting): the monitor shows it.
 	expect(t, "sharing again", ping("/attempts/"+attempt+"/ping?event=monitoring_on"), 204)
 	_, body, _ = h.do(&teacher, "GET", "/monitor/"+id+"/live", nil)
-	mustContain(t, "monitor after sharing again", body, "Sharing camera, mic and screen", "Stopped sharing 1×")
+	mustContain(t, "monitor after sharing again", body, "Sharing camera, mic and screen", "Stopped sharing 1×",
+		"/monitor/"+id+"/students/"+attempt+"?watch=1\">Watch live")
 	mustNotContain(t, "monitor after sharing again", body, "Not sharing")
 
 	code, body, _ := h.do(&teacher, "GET", "/monitor/"+id+"/students/"+attempt, nil)
 	expect(t, "evidence", code, 200)
 	mustContain(t, "evidence", body, "Amina Okafor", "Start of the exam", "Talking or noise", "Screen sharing stopped",
 		"Camera photo of the student", "Photo of the student's screen", "deleted when their score is sent",
-		`src="/recordings/`, `data-evidence="/monitor/`+id+`/students/`+attempt+`/live"`)
+		`src="/recordings/`, `data-evidence="/monitor/`+id+`/students/`+attempt+`/live"`,
+		"<video", "Camera and sound", "Before · ", "After · ", `data-parts="/recordings/`, "Live view", "Watch live")
 	mustNotContain(t, "evidence while writing", body, "Delete all evidence")
-	sound := body[strings.Index(body, `src="/recordings/`)+len(`src="`):]
+	// The camera clip plays before then after, and comes with its type.
+	cam := body[strings.Index(body, `<video`):]
+	cam = cam[strings.Index(cam, `src="`)+len(`src="`):]
+	cam = cam[:strings.Index(cam, `"`)]
+	if code, got, kind := h.get(&teacher, cam); code != 200 || kind != "video/webm" || !bytes.Equal(got, camBefore) {
+		t.Errorf("camera clip for the teacher: %d %s %d bytes", code, kind, len(got))
+	}
+	sound := body[strings.Index(body, `<audio`):]
+	sound = sound[strings.Index(sound, `src="/recordings/`)+len(`src="`):]
 	sound = sound[:strings.Index(sound, `"`)]
 	code, got, kind := h.get(&teacher, sound)
 	if code != 200 || kind != "audio/webm" || !bytes.Equal(got, webm) {
@@ -180,15 +204,15 @@ func TestCameraSoundAndScreenMonitoring(t *testing.T) {
 	}
 	// The refresh brings new evidence in.
 	_, live, _ := h.do(&teacher, "GET", "/monitor/"+id+"/students/"+attempt+"/live", nil)
-	if strings.Count(live, `src="/recordings/`) != 2 || strings.Contains(live, "<html") {
+	if strings.Count(live, `src="/recordings/`) != 4 || strings.Contains(live, "<html") {
 		t.Fatalf("evidence refresh: %s", live)
 	}
 	// One recording erased; "delete all" waits until they've finished.
 	_, _, loc := h.do(&teacher, "POST", strings.Replace(sound, "/recordings/", "/evidence/recording/", 1)+"/delete", url.Values{})
-	mustContain(t, "recording deleted", loc, "Recording+deleted")
+	mustContain(t, "recording deleted", loc, "Clip+deleted")
 	_, _, loc = h.do(&other, "POST", "/evidence/photo/1/delete", url.Values{})
 	_, live, _ = h.do(&teacher, "GET", "/monitor/"+id+"/students/"+attempt+"/live", nil)
-	if strings.Count(live, `src="/recordings/`) != 1 || strings.Count(live, `src="/snapshots/`) != 3 {
+	if strings.Count(live, `src="/recordings/`) != 3 || strings.Count(live, `src="/snapshots/`) != 3 {
 		t.Fatalf("after deleting a recording (and another school trying a photo): %s", live)
 	}
 	_, _, loc = h.do(&teacher, "POST", "/monitor/"+id+"/students/"+attempt+"/delete", url.Values{})
@@ -207,6 +231,60 @@ func TestCameraSoundAndScreenMonitoring(t *testing.T) {
 		t.Errorf("photo for another school: %d", code)
 	}
 
+	// Live view: nothing until an invigilator looks; then the exam screen
+	// is told, and its pictures are shown (never kept).
+	view := func(user *auth.User, source string) (int, []byte) {
+		code, b, _ := h.get(user, "/monitor/"+id+"/students/"+attempt+"/view/"+source)
+		return code, b
+	}
+	send := func(attempt, source string, img []byte) (int, bool) {
+		code, b := h.post(&amina, "/attempts/"+attempt+"/live?source="+source, "image/jpeg", img)
+		var st struct {
+			Watching bool `json:"watching"`
+		}
+		json.Unmarshal(b, &st)
+		return code, st.Watching
+	}
+	if code, w := send(attempt, "camera", nil); code != 200 || w {
+		t.Fatalf("before anyone looks: %d watching=%v", code, w)
+	}
+	if code, _ := view(&teacher, "camera"); code != 204 {
+		t.Fatalf("live view before a picture: %d", code)
+	}
+	if code, w := send(attempt, "camera", jpeg); code != 200 || !w {
+		t.Fatalf("while watched: %d watching=%v", code, w)
+	}
+	if code, b := view(&teacher, "camera"); code != 200 || !bytes.Equal(b, jpeg) {
+		t.Fatalf("live camera: %d %d bytes", code, len(b))
+	}
+	if code, _ := view(&teacher, "screen"); code != 204 {
+		t.Fatalf("live screen before a picture: %d", code)
+	}
+	if code, _ := send(attempt, "camera", []byte("<svg>")); code != 400 {
+		t.Fatalf("live picture that isn't a JPEG: %d", code)
+	}
+	if code, _ := send(attempt, "mic", jpeg); code != 400 {
+		t.Fatalf("live picture of something else: %d", code)
+	}
+	if code, _ := send(attemptID(plainBody), "camera", jpeg); code != 400 {
+		t.Fatalf("live picture on a plain exam: %d", code)
+	}
+	if code, _ := view(&amina, "camera"); code != 403 {
+		t.Fatalf("live view for a student: %d", code)
+	}
+	if code, _ := view(&other, "camera"); code != 404 {
+		t.Fatalf("live view for another school: %d", code)
+	}
+	// Nobody looks for a while: the exam screen stops, and old pictures
+	// aren't shown.
+	h.now = h.now.Add(20 * time.Second)
+	if code, w := send(attempt, "camera", nil); code != 200 || w {
+		t.Fatalf("after nobody looked: %d watching=%v", code, w)
+	}
+	if code, _ := view(&teacher, "camera"); code != 204 {
+		t.Fatalf("an old live picture: %d", code)
+	}
+
 	// Photos come only while writing.
 	h.do(&amina, "POST", "/attempts/"+attempt+"/submit", url.Values{})
 	expect(t, "photo after submitting", snap("camera", "noise", jpeg), 409)
@@ -218,11 +296,11 @@ func TestCameraSoundAndScreenMonitoring(t *testing.T) {
 		t.Fatalf("purge before 30 days: %d photos, %d alerts, %v", snaps, events, err)
 	}
 	snaps, events, err = h.store.Purge(t.Context(), t0.Add(2*time.Hour+31*24*time.Hour).Add(-KeepEvidence))
-	if err != nil || snaps != 4 || events < 3 { // 3 photos and 1 recording
+	if err != nil || snaps != 8 || events < 3 { // 3 photos, 1 sound clip and 4 video clips
 		t.Fatalf("purge after 30 days: %d photos, %d alerts, %v", snaps, events, err)
 	}
 	_, body, _ = h.do(&teacher, "GET", "/monitor/"+id+"/students/"+attempt, nil)
-	mustContain(t, "evidence after purge", body, "No alerts, photos or recordings")
+	mustContain(t, "evidence after purge", body, "No alerts or clips")
 	_, body, _ = h.do(&teacher, "GET", "/assessments/"+id+"/submissions", nil)
 	mustContain(t, "results after purge", body, "Amina Okafor", "Submitted")
 }
@@ -266,9 +344,9 @@ func TestEvidenceGoesWithTheScores(t *testing.T) {
 
 	// Staff delete Tobi's by hand.
 	_, _, loc = h.do(&teacher, "POST", "/monitor/"+id+"/students/"+attempts[1]+"/delete", url.Values{})
-	mustContain(t, "delete all", loc, "Deleted+their+photos")
+	mustContain(t, "delete all", loc, "Deleted+their+clips")
 	_, page, _ = h.do(&teacher, "GET", "/monitor/"+id+"/students/"+attempts[1], nil)
-	mustContain(t, "after delete all", page, "No alerts, photos or recordings")
+	mustContain(t, "after delete all", page, "No alerts or clips")
 	_, page, _ = h.do(&teacher, "GET", "/monitor/"+id+"/students/"+attempts[0], nil)
 	mustContain(t, "Amina's kept", page, `src="/recordings/`, `src="/snapshots/`, "Delete all evidence")
 
@@ -279,7 +357,7 @@ func TestEvidenceGoesWithTheScores(t *testing.T) {
 	code, _, _ := h.do(&teacher, "POST", "/assessments/"+id+"/publish", url.Values{})
 	expect(t, "send scores", code, 303)
 	_, page, _ = h.do(&teacher, "GET", "/monitor/"+id+"/students/"+attempts[0], nil)
-	mustContain(t, "after sending", page, "No alerts, photos or recordings")
+	mustContain(t, "after sending", page, "No alerts or clips")
 	_, page, _ = h.do(&teacher, "GET", "/reports", nil)
 	mustNotContain(t, "menu after sending", page, "not sent</span>", "open now</span>")
 }

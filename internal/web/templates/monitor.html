@@ -82,13 +82,13 @@
             <td class="text-xs">
               {{with .Progress}}
               <div class="flex flex-col gap-0.5">
-                {{if and $proctor (eq .Status "in_progress")}}{{if .Sharing}}<span class="text-ok">Sharing camera, mic and screen</span>{{else}}<span class="text-danger">Not sharing camera, mic or screen</span>{{end}}{{end}}
+                {{if and $proctor (eq .Status "in_progress")}}{{if .Sharing}}<span class="text-ok">Sharing camera, mic and screen</span><a class="w-fit" href="/monitor/{{$id}}/students/{{.ID}}?watch=1">Watch live</a>{{else}}<span class="text-danger">Not sharing camera, mic or screen</span>{{end}}{{end}}
                 {{if .LeftPage}}<span class="text-warn">Left the page {{.LeftPage}}×</span>{{end}}
                 {{if .Noise}}<span class="text-warn">Talking or noise {{.Noise}}×</span>{{end}}
                 {{if .DevicesOff}}<span class="text-warn">Stopped sharing {{.DevicesOff}}×</span>{{end}}
                 {{if .ExtraMinutes}}<span class="text-muted">+{{.ExtraMinutes}} min</span>{{end}}
                 {{if and (not .LeftPage) (not .Noise) (not .DevicesOff) (not .ExtraMinutes) (or (not $proctor) (ne .Status "in_progress"))}}<span class="text-muted">None</span>{{end}}
-                {{if or .Snapshots .Recordings .LeftPage .Noise .DevicesOff}}<a class="w-fit" href="/monitor/{{$id}}/students/{{.ID}}">Evidence{{with .Snapshots}} · {{.}} {{if eq . 1}}photo{{else}}photos{{end}}{{end}}{{with .Recordings}} · {{.}} {{if eq . 1}}recording{{else}}recordings{{end}}{{end}}</a>{{end}}
+                {{if or .Snapshots .Recordings .LeftPage .Noise .DevicesOff}}<a class="w-fit" href="/monitor/{{$id}}/students/{{.ID}}">Evidence{{with .Snapshots}} · {{.}} {{if eq . 1}}photo{{else}}photos{{end}}{{end}}{{with .Recordings}} · {{.}} {{if eq . 1}}clip{{else}}clips{{end}}{{end}}</a>{{end}}
               </div>
               {{else}}<span class="text-muted">—</span>{{end}}
             </td>

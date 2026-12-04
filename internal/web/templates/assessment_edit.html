@@ -156,7 +156,7 @@
         <div class="flex flex-col divide-y divide-line border-t border-line">
           <div class="flex h-11 items-center justify-between gap-3">Shuffle question order{{template "switch-view" .A.Settings.ShuffleQuestions}}</div>
           <div class="flex h-11 items-center justify-between gap-3">Show score after submitting{{template "switch-view" .A.Settings.ShowScore}}</div>
-          <div class="flex min-h-11 items-center justify-between gap-3 py-2"><span>Camera, sound and screen{{if .A.Settings.Proctoring}}<span class="hint block">Photos on alerts · kept 30 days</span>{{end}}</span>{{template "switch-view" .A.Settings.Proctoring}}</div>
+          <div class="flex min-h-11 items-center justify-between gap-3 py-2"><span>Camera, sound and screen{{if .A.Settings.Proctoring}}<span class="hint block">Video clips on alerts · kept 30 days</span>{{end}}</span>{{template "switch-view" .A.Settings.Proctoring}}</div>
           <div class="flex min-h-11 items-center justify-between gap-3 py-2"><span>Safe Exam Browser{{if .A.Settings.RequireSEB}}<span class="hint block">{{if .A.Settings.SEBConfigKeys}}Required · Config Key checked{{else}}Required · browser check only{{end}}</span>{{end}}</span>{{template "switch-view" .A.Settings.RequireSEB}}</div>
         </div>
         {{if and .A.Settings.RequireSEB (ne .A.Status "draft")}}<a class="btn btn-outline btn-sm" href="/seb/{{.A.ID}}.seb">{{template "i-download"}}SEB settings file</a>{{end}}

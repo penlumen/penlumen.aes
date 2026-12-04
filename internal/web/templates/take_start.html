@@ -22,7 +22,7 @@
         {{if .A.Settings.Proctoring}}
         <div class="flex flex-col gap-3 rounded-[10px] border border-line bg-soft p-4">
           <p class="font-medium">This exam uses your camera, microphone and screen</p>
-          <p class="text-[13px] text-fg-2">While you write, your invigilator is told if you leave the page, if there's talking or noise, or if your camera, microphone or screen sharing stops. A photo of you and of your screen is taken only when that happens, plus one photo of you at the start. When talking or noise is heard, a short sound recording is kept too. Photos, recordings and alerts are deleted once your score is on your report, or 30 days after the exam closes.</p>
+          <p class="text-[13px] text-fg-2">While you write, your invigilator is told if you leave the page, if there's talking or noise, or if your camera, microphone or screen sharing stops. When that happens, a short video of your camera (with sound) and of your screen is kept, from a few seconds before to a few seconds after; nothing else is recorded. One photo of you is taken at the start. Your invigilator can also watch your camera and screen live while you write, without sound. Videos, the photo and alerts are deleted once your score is on your report, or 30 days after the exam closes.</p>
           <div class="flex flex-wrap items-center gap-3">
             <button class="btn btn-outline" type="button" data-proctor-check>{{template "i-screen"}}Share camera, microphone and screen</button>
             <span class="text-[13px] text-muted data-[ok=false]:text-danger data-[ok=true]:text-ok" data-proctor-status role="status">Share all three, then start. Share your entire screen. They stay on for the exam.</span>

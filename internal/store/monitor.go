@@ -17,7 +17,7 @@ type Progress struct {
 	Noise      int  // times talking or noise was heard
 	DevicesOff int  // times the camera, microphone or screen sharing stopped
 	Snapshots  int  // photos taken
-	Recordings int  // sound clips kept
+	Recordings int  // clips kept (camera, screen or sound)
 	Monitored  bool // camera, microphone and screen came on at least once
 	// Sharing: camera, microphone and screen are on now (the latest of
 	// "on" and "off" the exam screen reported was "on").
