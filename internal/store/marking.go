@@ -16,7 +16,7 @@ type Script struct {
 	StudentName string
 	RegNumber   string
 	Pending     int // written theory answers not marked yet
-	Theory    int // theory answers written
+	Theory      int // theory answers written
 }
 
 // Scripts lists finished attempts that have theory answers, numbered in the
