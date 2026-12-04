@@ -83,11 +83,14 @@ func TestEditQuestionsFormattingAndPictures(t *testing.T) {
 	_, csv, _ := h.do(&teacher, "GET", "/assessments/"+id+"/questions.csv", nil)
 	mustContain(t, "csv", csv, "What is H2O?")
 
-	// Scheduled: no more edits.
+	// Scheduled: only confirmed corrections.
 	h.do(&teacher, "POST", "/assessments/"+id+"/status", url.Values{"action": {"schedule"}})
-	code, _, _ = h.do(&teacher, "POST", "/assessments/"+id+"/questions/"+qid, url.Values{
+	_, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/questions/"+qid, url.Values{
 		"body": {"Changed"}, "option": {"A", "B"}, "answer": {"0"}, "marks": {"1"}})
-	expect(t, "edit once scheduled", code, 409)
+	mustContain(t, "edit once scheduled", loc, "Use+Correct")
+	if q, _ := h.store.Question(t.Context(), id, qid); strings.Contains(q.Body, "Changed") {
+		t.Fatal("an unconfirmed edit changed a scheduled question")
+	}
 
 	// Students see the question's picture only once they've started.
 	code, _, _ = h.get(&amina, pic)

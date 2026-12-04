@@ -5,6 +5,7 @@
     <div class="flex flex-[1_1_320px] flex-col gap-2">
       <h1 class="text-xl font-semibold">{{.A.Subject}} · {{.A.Title}} · Section B</h1>
       <p class="text-sm text-muted">{{len .Scripts}} {{if eq (len .Scripts) 1}}script{{else}}scripts{{end}} · {{if .Pending}}{{.Pending}} {{if eq .Pending 1}}answer{{else}}answers{{end}} to mark{{else}}all marked{{end}} · names are hidden while you mark</p>
+      {{if .A.TheoryAnswer}}<p class="text-sm text-fg-2" data-answer-any-note>Students answer any {{.A.TheoryAnswer}} theory questions. Mark everything they wrote: if they answered more, their best {{.A.TheoryAnswer}} count.</p>{{end}}
     </div>
     <a class="btn btn-outline" href="/assessments/{{.A.ID}}/submissions">Submissions</a>
   </section>

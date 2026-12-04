@@ -210,6 +210,8 @@ func (s *Server) renderForm(w http.ResponseWriter, r *http.Request, status int, 
 		"Info":     info,
 		"Multi":    len(c.Branches) > 1,
 		"Existing": a,
+		// Correcting details students can already see (see detailsLocked).
+		"Force": a != nil && r.FormValue("force") == "1",
 	})
 }
 
@@ -410,7 +412,17 @@ func (s *Server) createAssessment(w http.ResponseWriter, r *http.Request, user *
 	http.Redirect(w, r, "/assessments/"+id, http.StatusSeeOther)
 }
 
-// canEditDetails: details change only until someone starts.
+// detailsLocked says why an assessment's details can't change at all
+// (scores sent), or "" if they can: freely until someone starts, then only
+// as a correction the teacher confirms (force).
+func (s *Server) detailsLocked(a store.Assessment) string {
+	if a.Status == "published" {
+		return "Scores were sent to Penlumen School, so the details can't change."
+	}
+	return ""
+}
+
+// canEditDetails: details change freely only until someone starts.
 func (s *Server) canEditDetails(ctx context.Context, a store.Assessment) bool {
 	if w := a.Window(s.now()); w != "draft" && w != "upcoming" {
 		return false
@@ -424,8 +436,12 @@ func (s *Server) detailsForm(w http.ResponseWriter, r *http.Request, user *auth.
 	if !ok {
 		return
 	}
-	if !s.canEditDetails(r.Context(), a) {
-		back(w, r, "/assessments/"+a.ID, "Details can't change once students can start. Change the closing time instead.")
+	if msg := s.detailsLocked(a); msg != "" {
+		back(w, r, "/assessments/"+a.ID, msg)
+		return
+	}
+	if !s.canEditDetails(r.Context(), a) && r.URL.Query().Get("force") != "1" {
+		http.Redirect(w, r, "/assessments/"+a.ID+"/details?force=1", http.StatusSeeOther)
 		return
 	}
 	choices, err := s.choices(r.Context(), user)
@@ -449,12 +465,18 @@ func (s *Server) saveDetails(w http.ResponseWriter, r *http.Request, user *auth.
 	if !ok {
 		return
 	}
-	if !s.canEditDetails(r.Context(), existing) {
-		back(w, r, "/assessments/"+existing.ID, "Details can't change once students can start.")
+	if msg := s.detailsLocked(existing); msg != "" {
+		back(w, r, "/assessments/"+existing.ID, msg)
 		return
 	}
 	if err := r.ParseForm(); err != nil {
 		s.fail(w, r, http.StatusBadRequest, "The form couldn't be read.")
+		return
+	}
+	// Students can already start: only as a correction the teacher confirms.
+	forced := !s.canEditDetails(r.Context(), existing)
+	if forced && r.PostFormValue("force") != "1" {
+		back(w, r, "/assessments/"+existing.ID, "Students can already start. Use Edit details to correct it.")
 		return
 	}
 	choices, err := s.choices(r.Context(), user)
@@ -468,14 +490,23 @@ func (s *Server) saveDetails(w http.ResponseWriter, r *http.Request, user *auth.
 		s.renderForm(w, r, http.StatusOK, choices, f, &existing)
 		return
 	}
+	if forced && r.PostFormValue("confirm") != "on" {
+		if f.Errors == nil {
+			f.Errors = map[string]string{}
+		}
+		f.Errors["confirm"] = "Tick this to save while students can see the exam."
+	}
 	if len(f.Errors) > 0 {
 		s.renderForm(w, r, http.StatusUnprocessableEntity, choices, f, &existing)
 		return
 	}
 	a.ID = existing.ID
-	if err := s.store.UpdateAssessment(r.Context(), a); err != nil {
+	if err := s.store.UpdateAssessment(r.Context(), a, forced); err != nil {
 		s.failErr(w, r, err)
 		return
+	}
+	if forced {
+		slog.Info("assessment details corrected while students could start", "assessment", a.ID, "by", user.Sub)
 	}
 	back(w, r, "/assessments/"+a.ID, "Details saved.")
 }
@@ -632,6 +663,10 @@ func (s *Server) renderBuilderFull(w http.ResponseWriter, r *http.Request, statu
 		"Notice":       notice,
 		"ImportErrors": importErrors,
 		"CanEdit":      s.canEditDetails(r.Context(), a),
+		// After the draft, until scores are sent: questions and details can
+		// be corrected.
+		"Correct":    a.Status != "draft" && a.Status != "published",
+		"AnyChoices": answerChoices(len(written)),
 	})
 }
 
@@ -735,7 +770,20 @@ func (s *Server) updateQuestion(w http.ResponseWriter, r *http.Request, user *au
 		s.fail(w, r, http.StatusBadRequest, "The form couldn't be read.")
 		return
 	}
+	// After the draft: corrections only, confirmed, until scores are sent.
+	correcting := a.Status != "draft"
+	if correcting && a.Status == "published" {
+		back(w, r, "/assessments/"+a.ID+"#q-"+old.ID, "Scores were sent to Penlumen School, so questions can't change.")
+		return
+	}
+	if correcting && r.PostFormValue("force") != "1" {
+		back(w, r, "/assessments/"+a.ID+"#q-"+old.ID, "Students can already see this exam. Use Correct on the question to change it.")
+		return
+	}
 	r.PostForm.Set("kind", old.Kind)
+	if correcting {
+		r.PostForm.Set("group", old.GroupID) // groups don't change after the draft
+	}
 	q, qf := readQuestion(r)
 	q.ID, qf.ID = old.ID, old.ID
 	if qf.Error != "" {
@@ -745,6 +793,11 @@ func (s *Server) updateQuestion(w http.ResponseWriter, r *http.Request, user *au
 	}
 	if err := s.store.UpdateQuestion(r.Context(), a.ID, q); err != nil {
 		s.failErr(w, r, err)
+		return
+	}
+	if correcting {
+		slog.Info("question corrected", "assessment", a.ID, "question", q.ID, "by", user.Sub)
+		back(w, r, "/assessments/"+a.ID+"#q-"+q.ID, "Correction saved. Students see it when their page next loads; finished students were marked again.")
 		return
 	}
 	// Moved into another group, or out of one.
@@ -991,4 +1044,57 @@ func (s *Server) csvTemplate(w http.ResponseWriter, r *http.Request, user *auth.
 		{Kind: "theory", Body: "State three differences between a plant cell and an animal cell.", Marks: 6,
 			Guide: "Cell wall, large vacuole, chloroplasts: 2 marks each"},
 	})
+}
+
+// answerChoices are the "answer any N" choices for a section of n
+// questions: 1 to n-1.
+func answerChoices(n int) []int {
+	var out []int
+	for i := 1; i < n; i++ {
+		out = append(out, i)
+	}
+	return out
+}
+
+// setTheoryAnswer sets how many theory questions students answer: all, or
+// any N. Allowed until scores are sent; finished students' scores are worked
+// out again.
+func (s *Server) setTheoryAnswer(w http.ResponseWriter, r *http.Request, user *auth.User) {
+	a, ok := s.loadForStaff(w, r, user)
+	if !ok {
+		return
+	}
+	here := "/assessments/" + a.ID + "#theory"
+	if a.Status == "published" {
+		back(w, r, here, "Scores were sent to Penlumen School, so this can't change.")
+		return
+	}
+	questions, err := s.store.Questions(r.Context(), a.ID)
+	if err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	theory := 0
+	for _, q := range questions {
+		if q.IsTheory() {
+			theory++
+		}
+	}
+	n, err := strconv.Atoi(r.PostFormValue("answer"))
+	if err != nil || n < 0 || n >= theory {
+		n = 0 // all of them
+	}
+	if err := s.store.SetTheoryAnswer(r.Context(), a.ID, n); err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	slog.Info("theory answer count set", "assessment", a.ID, "answer", n, "by", user.Sub)
+	msg := "Students answer all the theory questions."
+	if n > 0 {
+		msg = fmt.Sprintf("Students answer any %d of the %d theory questions; each student's best %d count.", n, theory, n)
+	}
+	if a.Status != "draft" {
+		msg += " Scores of students who finished were worked out again."
+	}
+	back(w, r, here, msg)
 }

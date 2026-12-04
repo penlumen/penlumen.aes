@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -111,6 +112,17 @@ func (s *Server) installUpdate(w http.ResponseWriter, r *http.Request, user *aut
 		s.fail(w, r, http.StatusNotFound, "Settings can't be changed here.")
 		return
 	}
+	// While an exam is live, only when the administrator says so: the
+	// restart drops students' connection for a moment.
+	live, err := s.store.LiveExams(r.Context(), s.now())
+	if err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	if len(live) > 0 && r.PostFormValue("force") != "1" {
+		back(w, r, "/settings#updates", strings.Join(live, ", ")+" is live. Update once it has closed, or choose Update anyway.")
+		return
+	}
 	if s.version() == "dev" {
 		back(w, r, "/settings#updates", "This is a development build: it isn't updated automatically.")
 		return
@@ -131,7 +143,7 @@ func (s *Server) installUpdate(w http.ResponseWriter, r *http.Request, user *aut
 		back(w, r, "/settings#updates", "Couldn't update: "+err.Error())
 		return
 	}
-	slog.Info("updated; restarting", "from", s.version(), "to", latest.Version, "by", user.Sub)
+	slog.Info("updated; restarting", "from", s.version(), "to", latest.Version, "by", user.Sub, "live_exams", len(live))
 	relaunch := s.settings.Relaunch
 	go func() {
 		time.Sleep(500 * time.Millisecond) // let this page reach the browser first
