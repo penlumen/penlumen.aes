@@ -1,8 +1,11 @@
 package web
 
 import (
+	"fmt"
+	"log/slog"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/penlumen/penlumen.ams/internal/auth"
@@ -174,4 +177,57 @@ func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request, user *auth.
 func (s *Server) renderBuilderGroup(w http.ResponseWriter, r *http.Request, status int, a store.Assessment, gf groupForm) {
 	obj, theory := blankForms()
 	s.renderBuilderFull(w, r, status, a, obj, theory, "", nil, questionForm{}, gf)
+}
+
+// setGroupAnswer sets how many of a theory group's questions students
+// answer: all, or any N. Like the section's, it can change until scores are
+// sent; finished students' scores are worked out again.
+func (s *Server) setGroupAnswer(w http.ResponseWriter, r *http.Request, user *auth.User) {
+	a, ok := s.loadForStaff(w, r, user)
+	if !ok {
+		return
+	}
+	gid := r.PathValue("gid")
+	here := "/assessments/" + a.ID + "#g-" + gid
+	if a.Status == "published" {
+		back(w, r, here, "Scores were sent to Penlumen School, so this can't change.")
+		return
+	}
+	g, err := s.store.Group(r.Context(), a.ID, gid)
+	if err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	if !g.IsTheory() {
+		back(w, r, here, "Students answer every objective question.")
+		return
+	}
+	questions, err := s.store.Questions(r.Context(), a.ID)
+	if err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	size := 0
+	for _, q := range questions {
+		if q.GroupID == g.ID {
+			size++
+		}
+	}
+	n, err := strconv.Atoi(r.PostFormValue("answer"))
+	if err != nil || n < 0 || n >= size {
+		n = 0 // all of them
+	}
+	if err := s.store.SetGroupAnswer(r.Context(), a.ID, g.ID, n); err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	slog.Info("group answer count set", "assessment", a.ID, "group", g.ID, "answer", n, "by", user.Sub)
+	msg := fmt.Sprintf("Students answer all the questions in %s.", g.Title)
+	if n > 0 {
+		msg = fmt.Sprintf("Students answer any %d of the %d questions in %s; each student's best %d count.", n, size, g.Title, n)
+	}
+	if a.Status != "draft" {
+		msg += " Scores of students who finished were worked out again."
+	}
+	back(w, r, here, msg)
 }

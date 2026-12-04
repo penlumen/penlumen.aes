@@ -200,6 +200,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /assessments/{id}/questions", s.staff(s.addQuestion))
 	mux.HandleFunc("POST /assessments/{id}/questions/{qid}", s.staff(s.updateQuestion))
 	mux.HandleFunc("POST /assessments/{id}/theory-answer", s.staff(s.setTheoryAnswer))
+	mux.HandleFunc("POST /assessments/{id}/groups/{gid}/answer", s.staff(s.setGroupAnswer))
 	mux.HandleFunc("POST /assessments/{id}/questions/{qid}/delete", s.staff(s.deleteQuestion))
 	mux.HandleFunc("POST /assessments/{id}/groups", s.staff(s.addGroup))
 	mux.HandleFunc("POST /assessments/{id}/groups/{gid}", s.staff(s.updateGroup))
@@ -484,11 +485,14 @@ func (s *Server) funcs() template.FuncMap {
 		// formTime: the value a datetime-local input wants.
 		"formTime": func(t time.Time) string { return t.In(s.loc).Format(formTime) },
 		// num: 3 not 3.00, 2.5 stays 2.5.
-		"num":   func(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) },
-		"inc":   func(i int) int { return i + 1 },
-		"add":   func(a, b int) int { return a + b },
-		"pct":   func(part, whole float64) int { return percent(part, whole) },
-		"pctOf": func(part, whole int) int { return percent(float64(part), float64(whole)) },
+		"num": func(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) },
+		"inc": func(i int) int { return i + 1 },
+		"add": func(a, b int) int { return a + b },
+		"sub": func(a, b int) int { return a - b },
+		// "Answer any N" choices for n questions: 1 to n-1.
+		"choices": answerChoices,
+		"pct":     func(part, whole float64) int { return percent(part, whole) },
+		"pctOf":   func(part, whole int) int { return percent(float64(part), float64(whole)) },
 		"letter": func(i int) string {
 			if i < 0 || i > 25 {
 				return "?"
