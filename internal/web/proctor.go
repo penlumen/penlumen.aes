@@ -54,7 +54,21 @@ type evidenceItem struct {
 	At     time.Time
 	Label  string
 	Photos []store.Snapshot
-	Clips  []store.Recording
+	// Camera and Screen are the video clips of the alert, in order (the
+	// seconds before it, then after); Clips are sound-only ones.
+	Camera, Screen, Clips []store.Recording
+}
+
+// add puts a clip in the right list.
+func (it *evidenceItem) add(c store.Recording) {
+	switch c.Source {
+	case "camera":
+		it.Camera = append(it.Camera, c)
+	case "screen":
+		it.Screen = append(it.Screen, c)
+	default:
+		it.Clips = append(it.Clips, c)
+	}
 }
 
 // near: taken within a few seconds of an alert (sound clips start a little
@@ -99,9 +113,11 @@ func (s *Server) evidenceData(ctx context.Context, a store.Assessment, at store.
 				used[sn.ID] = true
 			}
 		}
+		// Clips arrive once recorded: up to a minute or two after the alert
+		// when the page was in the background.
 		for _, c := range clips {
-			if !usedClip[c.ID] && c.Reason == e.Kind && near(c.TakenAt, e.At, 45*time.Second) {
-				item.Clips = append(item.Clips, c)
+			if !usedClip[c.ID] && c.Reason == e.Kind && near(c.TakenAt, e.At, 150*time.Second) {
+				item.add(c)
 				usedClip[c.ID] = true
 			}
 		}
@@ -114,7 +130,9 @@ func (s *Server) evidenceData(ctx context.Context, a store.Assessment, at store.
 	}
 	for _, c := range clips {
 		if !usedClip[c.ID] {
-			items = append(items, evidenceItem{At: c.TakenAt, Label: store.EventKinds[c.Reason], Clips: []store.Recording{c}})
+			item := evidenceItem{At: c.TakenAt, Label: store.EventKinds[c.Reason]}
+			item.add(c)
+			items = append(items, item)
 		}
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].At.Before(items[j].At) })
@@ -187,7 +205,7 @@ func (s *Server) deleteEvidence(w http.ResponseWriter, r *http.Request, user *au
 		return
 	}
 	slog.Info("evidence deleted", "attempt", at.ID, "by", user.Sub)
-	back(w, r, here, "Deleted their photos, sound recordings and alerts.")
+	back(w, r, here, "Deleted their clips, photos and alerts.")
 }
 
 // evidenceKinds maps the URL's kind to its table.
@@ -233,18 +251,18 @@ func (s *Server) deleteEvidenceItem(w http.ResponseWriter, r *http.Request, user
 	slog.Info("evidence item deleted", "kind", r.PathValue("kind"), "id", id, "by", user.Sub)
 	noun := "Photo"
 	if table == "recordings" {
-		noun = "Recording"
+		noun = "Clip"
 	}
 	back(w, r, "/monitor/"+a.ID+"/students/"+at.ID, noun+" deleted.")
 }
 
-// recordingAudio plays one sound clip to staff of the assessment's branch.
-func (s *Server) recordingAudio(w http.ResponseWriter, r *http.Request, user *auth.User) {
+// recordingMedia plays one clip to staff of the assessment's branch.
+func (s *Server) recordingMedia(w http.ResponseWriter, r *http.Request, user *auth.User) {
 	id, _, _, ok := s.evidenceOwned(w, r, user, "recordings", r.PathValue("id"))
 	if !ok {
 		return
 	}
-	audio, mime, _, err := s.store.RecordingAudio(r.Context(), id)
+	media, mime, _, err := s.store.RecordingMedia(r.Context(), id)
 	if err != nil {
 		s.failErr(w, r, err)
 		return
@@ -252,29 +270,34 @@ func (s *Server) recordingAudio(w http.ResponseWriter, r *http.Request, user *au
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	// ServeContent answers range requests, so the player can seek.
-	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(audio))
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(media))
 }
 
-// maxRecording is the largest sound clip accepted (~25 s of speech is
-// ~100 KB).
-const maxRecording = 1 << 20
+// maxRecording is the largest clip accepted. A clip is ~10–25 s (~1–2 MB);
+// in a background tab the browser may let one run on for a minute.
+const maxRecording = 8 << 20
 
-// audioType is a clip's type, if its first bytes are a WebM, Ogg or MP4
-// file (what browsers record).
-func audioType(b []byte) string {
+// mediaType is a clip's type, if its first bytes are a WebM, Ogg or MP4
+// file (what browsers record): video for camera and screen clips.
+func mediaType(b []byte, video bool) string {
+	kind := "audio/"
+	if video {
+		kind = "video/"
+	}
 	switch {
 	case bytes.HasPrefix(b, []byte{0x1A, 0x45, 0xDF, 0xA3}):
-		return "audio/webm"
-	case bytes.HasPrefix(b, []byte("OggS")):
-		return "audio/ogg"
+		return kind + "webm"
+	case bytes.HasPrefix(b, []byte("OggS")) && !video:
+		return kind + "ogg"
 	case len(b) > 8 && string(b[4:8]) == "ftyp":
-		return "audio/mp4"
+		return kind + "mp4"
 	}
 	return ""
 }
 
-// recording receives a sound clip from the exam screen, recorded when
-// talking or noise was heard.
+// recording receives a clip from the exam screen, recorded around an
+// alert: the camera (with its sound) or the screen. (Exam pages from before
+// video send sound alone, without a source.)
 func (s *Server) recording(w http.ResponseWriter, r *http.Request, user *auth.User) {
 	r.Header.Set("Accept", "application/json")
 	at, ok := s.loadAttempt(w, r, user)
@@ -286,18 +309,21 @@ func (s *Server) recording(w http.ResponseWriter, r *http.Request, user *auth.Us
 		s.failErr(w, r, err)
 		return
 	}
-	reason := r.URL.Query().Get("reason")
-	if !a.Settings.Proctoring || reason != "noise" {
+	source, reason := r.URL.Query().Get("source"), r.URL.Query().Get("reason")
+	if source == "" {
+		source = "sound"
+	}
+	if !a.Settings.Proctoring || !store.ClipSources[source] || reason == "start" || !store.SnapshotReasons[reason] {
 		s.fail(w, r, http.StatusBadRequest, "Bad recording.")
 		return
 	}
-	audio, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRecording))
-	mime := audioType(audio)
+	media, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRecording))
+	mime := mediaType(media, source != "sound")
 	if err != nil || mime == "" {
 		s.fail(w, r, http.StatusBadRequest, "Bad recording.")
 		return
 	}
-	if err := s.store.AddRecording(r.Context(), at.ID, reason, mime, audio); err != nil {
+	if err := s.store.AddRecording(r.Context(), at.ID, source, reason, mime, media); err != nil {
 		s.failErr(w, r, err)
 		return
 	}

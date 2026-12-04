@@ -133,22 +133,36 @@ func (s *Store) Purge(ctx context.Context, before time.Time) (int64, int64, erro
 	return snaps + clips, events, nil
 }
 
-// ---------- Sound recordings ----------
+// ---------- Clips ----------
+
+// MaxClips is the most clips kept for one attempt, so a broken or tampered
+// exam page can't fill the disk.
+const MaxClips = 300
+
+// ClipSources are what a clip shows: the camera (with its sound), the
+// screen, or sound alone (clips from before video).
+var ClipSources = map[string]bool{"camera": true, "screen": true, "sound": true}
 
 type Recording struct {
 	ID      int64
+	Source  string // camera, screen or sound
 	Reason  string
+	Mime    string
 	TakenAt time.Time
 }
 
-// AddRecording keeps a sound clip for an attempt still being written.
-func (s *Store) AddRecording(ctx context.Context, attemptID, reason, mime string, audio []byte) error {
+// Video: a camera or screen clip, not sound alone.
+func (r Recording) Video() bool { return r.Source != "sound" }
+
+// AddRecording keeps a clip for an attempt still being written.
+func (s *Store) AddRecording(ctx context.Context, attemptID, source, reason, mime string, media []byte) error {
 	n, err := s.c().exec(ctx, `
-		INSERT INTO recordings (attempt_id, reason, mime, audio)
-		SELECT id, $2, $3, $4 FROM attempts
+		INSERT INTO recordings (attempt_id, source, reason, mime, media)
+		SELECT id, $2, $3, $4, $5 FROM attempts
 		WHERE id = $1 AND status = 'in_progress'
-		  AND deadline >= $5`,
-		attemptID, reason, mime, audio, time.Now().Add(-Grace))
+		  AND deadline >= $6
+		  AND (SELECT count(*) FROM recordings WHERE attempt_id = $1) < $7`,
+		attemptID, source, reason, mime, media, time.Now().Add(-Grace), MaxClips)
 	if err != nil {
 		return err
 	}
@@ -158,9 +172,9 @@ func (s *Store) AddRecording(ctx context.Context, attemptID, reason, mime string
 	return nil
 }
 
-// Recordings lists an attempt's sound clips, oldest first (without the sound).
+// Recordings lists an attempt's clips, oldest first (without the media).
 func (s *Store) Recordings(ctx context.Context, attemptID string) ([]Recording, error) {
-	rows, err := s.c().query(ctx, `SELECT id, reason, taken_at FROM recordings
+	rows, err := s.c().query(ctx, `SELECT id, source, reason, mime, taken_at FROM recordings
 		WHERE attempt_id = $1 ORDER BY taken_at, id`, attemptID)
 	if err != nil {
 		return nil, err
@@ -169,7 +183,7 @@ func (s *Store) Recordings(ctx context.Context, attemptID string) ([]Recording, 
 	var out []Recording
 	for rows.Next() {
 		var rc Recording
-		if err := rows.Scan(&rc.ID, &rc.Reason, &rc.TakenAt); err != nil {
+		if err := rows.Scan(&rc.ID, &rc.Source, &rc.Reason, &rc.Mime, &rc.TakenAt); err != nil {
 			return nil, err
 		}
 		out = append(out, rc)
@@ -177,9 +191,9 @@ func (s *Store) Recordings(ctx context.Context, attemptID string) ([]Recording, 
 	return out, rows.Err()
 }
 
-// RecordingAudio is one clip, its type and the attempt it belongs to.
-func (s *Store) RecordingAudio(ctx context.Context, id int64) (audio []byte, mime, attemptID string, err error) {
-	err = s.c().row(ctx, `SELECT audio, mime, attempt_id FROM recordings WHERE id = $1`, id).Scan(&audio, &mime, &attemptID)
+// RecordingMedia is one clip, its type and the attempt it belongs to.
+func (s *Store) RecordingMedia(ctx context.Context, id int64) (media []byte, mime, attemptID string, err error) {
+	err = s.c().row(ctx, `SELECT media, mime, attempt_id FROM recordings WHERE id = $1`, id).Scan(&media, &mime, &attemptID)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
