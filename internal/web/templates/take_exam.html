@@ -38,7 +38,7 @@
     <div class="flex flex-wrap items-start gap-6">
       <div class="flex min-w-0 flex-[999_1_480px] flex-col gap-4">
         {{range .Questions}}
-        <section class="card flex flex-col gap-5 p-6" id="q{{.Number}}" data-question="{{.ID}}" data-kind="{{.Kind}}" aria-labelledby="qt{{.Number}}">
+        <section class="card flex flex-col gap-5 p-6" id="q{{.Number}}" data-question="{{.ID}}" data-kind="{{.Kind}}"{{with .Group}}{{if .Answer}} data-group="{{.ID}}" data-group-answer="{{.Answer}}"{{end}}{{end}} aria-labelledby="qt{{.Number}}">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2">
               <span class="pill bg-accent text-accent-fg">Section {{.Section}} · {{if .IsTheory}}Theory{{if and $.A.TheoryAnswer (gt $.Theory $.A.TheoryAnswer)}} · answer any {{$.A.TheoryAnswer}} of {{$.Theory}}{{end}}{{else}}Objective{{end}}</span>
@@ -53,7 +53,7 @@
           {{$eq := .}}
           {{with .Group}}
           <details class="rounded-[10px] border border-line bg-soft" open data-description>
-            <summary class="cursor-pointer px-4 py-2.5 text-sm font-medium">{{.Title}}<span class="font-normal text-muted"> · {{if eq $eq.First $eq.Last}}for question {{$eq.First}}{{else}}for questions {{$eq.First}}–{{$eq.Last}}{{end}}</span></summary>
+            <summary class="cursor-pointer px-4 py-2.5 text-sm font-medium">{{.Title}}<span class="font-normal text-muted"> · {{if eq $eq.First $eq.Last}}for question {{$eq.First}}{{else}}for questions {{$eq.First}}–{{$eq.Last}}{{end}}</span>{{if and .Answer (lt .Answer (add (sub $eq.Last $eq.First) 1))}}<span class="ml-1 font-semibold text-primary"> · answer any {{.Answer}} of {{add (sub $eq.Last $eq.First) 1}}</span>{{end}}</summary>
             {{with .Description}}<div class="rich max-h-[50vh] overflow-y-auto border-t border-line px-4 py-3 text-[15px] leading-relaxed">{{rich .}}</div>{{end}}
           </details>
           {{end}}

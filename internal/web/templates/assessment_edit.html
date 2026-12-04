@@ -314,6 +314,7 @@
     <div class="flex min-w-0 flex-col gap-0.5">
       <span class="text-xs font-medium tracking-wide text-primary uppercase">Group{{if .It.Questions}} · questions {{.It.First}}{{if ne .It.First .It.Last}}–{{.It.Last}}{{end}}{{end}}</span>
       <h3 class="font-medium">{{$g.Title}}</h3>
+      {{if $g.Answer}}<span class="text-xs text-muted" data-group-any>Answer any {{$g.Answer}} of {{len .It.Questions}} · each student's best {{$g.Answer}} count</span>{{end}}
     </div>
     {{if $draft}}
     <details class="group/gdel relative">
@@ -327,6 +328,16 @@
     </details>
     {{end}}
   </div>
+  {{if and $g.IsTheory (or $draft $correct) (gt (len .It.Questions) 1)}}
+  <form class="flex flex-wrap items-center gap-2 px-1 text-sm" method="post" action="/assessments/{{$id}}/groups/{{$g.ID}}/answer" data-group-answer{{if not $draft}} onsubmit="return confirm('Students can already see this exam. Change how many of this group's questions they answer? Students writing see it when their page next loads, and the scores of students who finished are worked out again.')"{{end}}>
+    <label for="ga-{{$g.ID}}">Students answer</label>
+    <select class="input h-9 w-auto" id="ga-{{$g.ID}}" name="answer">
+      <option value="0">All {{len .It.Questions}}</option>
+      {{range choices (len .It.Questions)}}<option value="{{.}}" {{if eq . $g.Answer}}selected{{end}}>Any {{.}} of {{len $.It.Questions}}</option>{{end}}
+    </select>
+    <button class="btn btn-outline btn-sm" type="submit">Save</button>
+  </form>
+  {{end}}
   {{if $g.Description}}
   <details class="rounded-[10px] border border-line bg-card" open>
     <summary class="cursor-pointer px-4 py-2.5 text-sm font-medium text-fg-2">Description</summary>

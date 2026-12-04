@@ -79,12 +79,18 @@
   // refreshNav updates the navigator, progress bar and word counts.
   function refreshNav() {
     var answered = 0, flagged = 0, theory = 0, theoryAnswered = 0;
+    // Theory in units: an ungrouped question, or a group whose students
+    // answer any N of it (it needs N answers, and more don't add).
+    var units = {};
     sections.forEach(function (s, i) {
       var st = stateOf(s);
       if (st.answered) answered++;
       if (s.dataset.kind === "theory") {
         theory++;
         if (st.answered) theoryAnswered++;
+        var key = s.dataset.group || "q" + i;
+        var u = units[key] || (units[key] = { need: parseInt(s.dataset.groupAnswer || "1", 10), done: 0 });
+        if (st.answered) u.done++;
       }
       if (st.flagged) flagged++;
       navLinks[i].dataset.answered = st.answered;
@@ -96,10 +102,19 @@
       if (count) count.textContent = words(st.text);
     });
     answeredEl.textContent = answered;
-    // Theory questions beyond the N to answer aren't missing.
-    var missing = sections.length - answered;
+    // Theory questions beyond the N to answer (a group's, then the
+    // section's) aren't missing.
+    var theoryNeed = 0, theoryDone = 0;
+    Object.keys(units).forEach(function (k) {
+      theoryNeed += units[k].need;
+      theoryDone += Math.min(units[k].done, units[k].need);
+    });
+    if (answerAny > 0 && theoryNeed > answerAny) {
+      theoryNeed = answerAny;
+      theoryDone = Math.min(theoryDone, answerAny);
+    }
+    var missing = (sections.length - theory) - (answered - theoryAnswered) + (theoryNeed - theoryDone);
     if (answerAny > 0 && theory > answerAny) {
-      missing = (sections.length - theory) - (answered - theoryAnswered) + Math.max(0, answerAny - theoryAnswered);
       anyStatus.querySelector("[data-any-count]").textContent = theoryAnswered;
       var over = theoryAnswered > answerAny;
       anyStatus.dataset.over = over;

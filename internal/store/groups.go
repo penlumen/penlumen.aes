@@ -15,6 +15,9 @@ type Group struct {
 	Position    int
 	Title       string
 	Description string // formatted text
+	// Answer is how many of its questions students answer ("answer any
+	// 2"); 0 means all of them.
+	Answer int
 }
 
 func (g Group) IsTheory() bool { return g.Kind == "theory" }
@@ -22,7 +25,7 @@ func (g Group) IsTheory() bool { return g.Kind == "theory" }
 // Groups lists an assessment's question groups, in order.
 func (s *Store) Groups(ctx context.Context, assessmentID string) ([]Group, error) {
 	rows, err := s.c().query(ctx, `
-		SELECT g.id, s.kind, g.position, g.title, g.description
+		SELECT g.id, s.kind, g.position, g.title, g.description, coalesce(g.answer_count, 0)
 		FROM question_groups g JOIN sections s ON s.id = g.section_id
 		WHERE s.assessment_id = $1
 		ORDER BY s.position, g.position`, assessmentID)
@@ -33,7 +36,7 @@ func (s *Store) Groups(ctx context.Context, assessmentID string) ([]Group, error
 	var out []Group
 	for rows.Next() {
 		var g Group
-		if err := rows.Scan(&g.ID, &g.Kind, &g.Position, &g.Title, &g.Description); err != nil {
+		if err := rows.Scan(&g.ID, &g.Kind, &g.Position, &g.Title, &g.Description, &g.Answer); err != nil {
 			return nil, err
 		}
 		out = append(out, g)
@@ -190,4 +193,30 @@ func (s *Store) MoveQuestion(ctx context.Context, assessmentID, questionID, grou
 		return ErrStatus
 	}
 	return nil
+}
+
+// SetGroupAnswer sets how many of a group's questions students answer (0:
+// all) and works out again the scores of everyone who has finished. Allowed
+// until the scores are sent.
+func (s *Store) SetGroupAnswer(ctx context.Context, assessmentID, groupID string, n int) error {
+	tx, c, err := s.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	count := sql.NullInt64{Int64: int64(n), Valid: n > 0}
+	res, err := c.exec(ctx, `UPDATE question_groups SET answer_count = $3
+		WHERE id = $2 AND section_id IN (
+			SELECT s.id FROM sections s JOIN assessments a ON a.id = s.assessment_id
+			WHERE a.id = $1 AND a.status <> 'published')`, assessmentID, groupID, count)
+	if err != nil {
+		return err
+	}
+	if res == 0 {
+		return ErrStatus
+	}
+	if err := recomputeFinished(ctx, c, assessmentID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

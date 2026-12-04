@@ -194,3 +194,84 @@ func TestUpdateWhileAnExamIsLive(t *testing.T) {
 	// Forced, it goes on to update (a development build stops there).
 	mustContain(t, "forced update", install(url.Values{"force": {"1"}}), "development+build")
 }
+
+// A theory group can ask for any N of its questions too, and a section's
+// "answer any" then applies on top.
+func TestGroupAnswerAny(t *testing.T) {
+	h := newHarness(t)
+	t0 := h.now
+	local := func(d time.Duration) string { return t0.Add(d).Format(formTime) }
+	_, _, loc := h.do(&teacher, "POST", "/assessments", url.Values{
+		"title": {"Comprehension test"}, "kind": {"exam"}, "subject": {"Basic Science"},
+		"class": {"class-2a"}, "term": {"term-1"}, "report_marks": {"60"}, "duration": {"30"},
+		"opens_at": {local(time.Hour)}, "closes_at": {local(3 * time.Hour)}})
+	id := strings.TrimPrefix(loc, "/assessments/")
+	h.do(&teacher, "POST", "/assessments/"+id+"/questions", url.Values{"kind": {"theory"}, "body": {"Essay"}, "marks": {"10"}})
+	_, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/groups", url.Values{
+		"kind": {"theory"}, "title": {"Comprehension 1"}, "description": {"<p>Read this.</p>"}})
+	gid := loc[strings.Index(loc, "#g-")+3:]
+	for _, body := range []string{"One", "Two", "Three"} {
+		h.do(&teacher, "POST", "/assessments/"+id+"/questions", url.Values{
+			"kind": {"theory"}, "body": {body}, "marks": {"5"}, "group": {gid}})
+	}
+	qs, _ := h.store.Questions(t.Context(), id)
+	if len(qs) != 4 {
+		t.Fatalf("%d questions", len(qs))
+	}
+	total := func() float64 {
+		a, _ := h.store.Assessment(t.Context(), id)
+		return a.TotalMarks
+	}
+
+	// In the draft: any 2 of the group's 3.
+	_, page, _ := h.do(&teacher, "GET", "/assessments/"+id, nil)
+	mustContain(t, "builder", page, `action="/assessments/`+id+`/groups/`+gid+`/answer"`, "Any 2 of 3")
+	_, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/groups/"+gid+"/answer", url.Values{"answer": {"2"}})
+	mustContain(t, "set group", loc, "any+2+of+the+3+questions+in+Comprehension+1", "#g-"+gid)
+	if got := total(); got != 20 {
+		t.Fatalf("total with the group's any 2: %v, want 20", got)
+	}
+	_, page, _ = h.do(&teacher, "GET", "/assessments/"+id, nil)
+	mustContain(t, "builder after", page, "Answer any 2 of 3 · each student's best 2 count")
+
+	h.do(&teacher, "POST", "/assessments/"+id+"/status", url.Values{"action": {"schedule"}})
+	h.now = t0.Add(70 * time.Minute)
+	h.do(&amina, "POST", "/take/"+id+"/start", url.Values{"agree": {"on"}})
+	_, body, _ := h.do(&amina, "GET", "/take/"+id, nil)
+	mustContain(t, "exam page", body, `data-group="`+gid+`" data-group-answer="2"`, "answer any 2 of 3")
+	attempt := attemptID(body)
+	answers := url.Values{}
+	for _, q := range qs {
+		answers.Set("t_"+q.ID, "<p>An answer</p>")
+	}
+	h.do(&amina, "POST", "/attempts/"+attempt+"/submit", answers)
+	marks := url.Values{}
+	for _, q := range qs {
+		m := map[string]string{"Essay": "8", "One": "5", "Two": "3", "Three": "4"}[strings.TrimSuffix(strings.TrimPrefix(q.Body, "<p>"), "</p>")]
+		marks.Set("score_"+q.ID, m)
+	}
+	h.do(&teacher, "POST", "/marking/"+id+"/"+attempt, marks)
+	if got := scoreOf(t, h, attempt); got != 17 { // 8 + the group's best 2 (5 + 4)
+		t.Fatalf("score: %v, want 17", got)
+	}
+
+	// The section then asks for any 2 (counting the group's answers as
+	// questions): 8 + 5. The total: 10 + 5.
+	h.do(&teacher, "POST", "/assessments/"+id+"/theory-answer", url.Values{"answer": {"2"}})
+	if got := scoreOf(t, h, attempt); got != 13 {
+		t.Fatalf("score with the section's any 2 too: %v, want 13", got)
+	}
+	if got := total(); got != 15 {
+		t.Fatalf("total with both: %v, want 15", got)
+	}
+
+	// Back to all of the group (while live, after confirming in the page).
+	h.do(&teacher, "POST", "/assessments/"+id+"/theory-answer", url.Values{"answer": {"0"}})
+	h.do(&teacher, "POST", "/assessments/"+id+"/groups/"+gid+"/answer", url.Values{"answer": {"0"}})
+	if got := scoreOf(t, h, attempt); got != 20 {
+		t.Fatalf("score with everything counted: %v, want 20", got)
+	}
+	if got := total(); got != 25 {
+		t.Fatalf("total with everything: %v, want 25", got)
+	}
+}

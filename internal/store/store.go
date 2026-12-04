@@ -147,12 +147,16 @@ const assessmentColumns = `
 	a.published_at, a.publish_report, a.class_uuid, a.subject_uuid,
 	(SELECT count(*) FROM questions q JOIN sections s ON s.id = q.section_id
 	 WHERE s.assessment_id = a.id),
-	coalesce((SELECT sum(x.marks) FROM (
-	            SELECT q.marks, s.answer_count AS n,
-	                   row_number() OVER (PARTITION BY s.id ORDER BY q.marks DESC, q.id) AS rn
-	            FROM questions q JOIN sections s ON s.id = q.section_id
-	            WHERE s.assessment_id = a.id) x
-	          WHERE x.n IS NULL OR x.rn <= x.n), 0),
+	coalesce((SELECT sum(y.v) FROM (
+	            SELECT x.v, x.n, row_number() OVER (PARTITION BY x.sid ORDER BY x.v DESC, x.qid) AS rn
+	            FROM (
+	              SELECT q.marks AS v, q.id AS qid, s.id AS sid, s.answer_count AS n, g.answer_count AS gn,
+	                     row_number() OVER (PARTITION BY q.group_id ORDER BY q.marks DESC, q.id) AS grn
+	              FROM questions q JOIN sections s ON s.id = q.section_id
+	              LEFT JOIN question_groups g ON g.id = q.group_id
+	              WHERE s.assessment_id = a.id) x
+	            WHERE x.gn IS NULL OR x.grn <= x.gn) y
+	          WHERE y.n IS NULL OR y.rn <= y.n), 0),
 	coalesce((SELECT max(s.answer_count) FROM sections s
 	          WHERE s.assessment_id = a.id AND s.kind = 'theory'), 0)`
 
@@ -772,18 +776,25 @@ func (s *Store) FinishAttempt(ctx context.Context, attemptID, status string, mar
 	return tx.Commit()
 }
 
-// recomputeScore sets an attempt's score to the sum of its marked answers:
-// in a section where students answer any N, their N best.
+// recomputeScore sets an attempt's score to the sum of its marked answers.
+// Where students answer any N of a group's questions, their N best in it
+// count; then, where they answer any N of a section's, their N best of
+// what's left (ungrouped answers and those that counted in groups).
+// AssessmentColumns' total works the same way with the questions' marks.
 func recomputeScore(ctx context.Context, c conn, attemptID string) error {
 	_, err := c.exec(ctx, `UPDATE attempts SET score =
-		(SELECT coalesce(sum(x.score), 0) FROM (
-		   SELECT r.score, s.answer_count AS n,
-		          row_number() OVER (PARTITION BY s.id ORDER BY r.score DESC, q.position, q.id) AS rn
-		   FROM responses r
-		   JOIN questions q ON q.id = r.question_id
-		   JOIN sections s ON s.id = q.section_id
-		   WHERE r.attempt_id = $1 AND r.score IS NOT NULL) x
-		 WHERE x.n IS NULL OR x.rn <= x.n)
+		(SELECT coalesce(sum(y.v), 0) FROM (
+		   SELECT x.v, x.n, row_number() OVER (PARTITION BY x.sid ORDER BY x.v DESC, x.qid) AS rn
+		   FROM (
+		     SELECT r.score AS v, q.id AS qid, s.id AS sid, s.answer_count AS n, g.answer_count AS gn,
+		            row_number() OVER (PARTITION BY q.group_id ORDER BY r.score DESC, q.id) AS grn
+		     FROM responses r
+		     JOIN questions q ON q.id = r.question_id
+		     JOIN sections s ON s.id = q.section_id
+		     LEFT JOIN question_groups g ON g.id = q.group_id
+		     WHERE r.attempt_id = $1 AND r.score IS NOT NULL) x
+		   WHERE x.gn IS NULL OR x.grn <= x.gn) y
+		 WHERE y.n IS NULL OR y.rn <= y.n)
 		WHERE id = $1`, attemptID)
 	return err
 }
