@@ -160,10 +160,7 @@ func TestTheoryCSVMonitorMarkingReports(t *testing.T) {
 	_, body, _ = h.do(&teacher, "GET", "/marking", nil)
 	mustContain(t, "marking list", body, "First term exam", "1 to mark")
 	_, body, _ = h.do(&teacher, "GET", "/marking/"+id, nil)
-	mustContain(t, "marking", body, "Script 001", "Plants use light and chlorophyll", "Light; chlorophyll; glucose", "Not answered (scored 0)")
-	if strings.Contains(body, "Amina") {
-		t.Fatal("marking shows the student's name")
-	}
+	mustContain(t, "marking", body, "Script 001", "Amina Okafor", amina.RegNumber, "Plants use light and chlorophyll", "Light; chlorophyll; glucose", "Not answered (scored 0)")
 	_, _, loc = h.do(&teacher, "POST", "/marking/"+id+"/"+attempt, url.Values{"score_" + essayQ: {"9"}})
 	if !strings.Contains(loc, "from+0+to+8") {
 		t.Fatalf("a mark above the question's marks went to %q", loc)

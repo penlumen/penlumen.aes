@@ -4,7 +4,7 @@
   <section class="card flex flex-wrap items-center justify-between gap-4 p-5">
     <div class="flex flex-[1_1_320px] flex-col gap-2">
       <h1 class="text-xl font-semibold">{{.A.Subject}} · {{.A.Title}} · Section B</h1>
-      <p class="text-sm text-muted">{{len .Scripts}} {{if eq (len .Scripts) 1}}script{{else}}scripts{{end}} · {{if .Pending}}{{.Pending}} {{if eq .Pending 1}}answer{{else}}answers{{end}} to mark{{else}}all marked{{end}} · names are hidden while you mark</p>
+      <p class="text-sm text-muted">{{len .Scripts}} {{if eq (len .Scripts) 1}}script{{else}}scripts{{end}} · {{if .Pending}}{{.Pending}} {{if eq .Pending 1}}answer{{else}}answers{{end}} to mark{{else}}all marked{{end}}</p>
       {{if .A.TheoryAnswer}}<p class="text-sm text-fg-2" data-answer-any-note>Students answer any {{.A.TheoryAnswer}} theory questions. Mark everything they wrote: if they answered more, their best {{.A.TheoryAnswer}} count.</p>{{end}}
     </div>
     <a class="btn btn-outline" href="/assessments/{{.A.ID}}/submissions">Submissions</a>
@@ -18,16 +18,22 @@
       {{$cur := .Current.AttemptID}}
       {{$id := .A.ID}}
       {{range .Scripts}}
-      <a class="flex h-10 items-center justify-between gap-2 rounded-md px-3 text-sm no-underline {{if eq .AttemptID $cur}}bg-side-accent font-medium text-accent-fg{{else}}text-fg hover:bg-muted-bg{{end}}" href="/marking/{{$id}}?script={{.AttemptID}}"{{if eq .AttemptID $cur}} aria-current="true"{{end}}>
-        <span>Script {{printf "%03d" .Number}}</span>
+      <a class="flex min-h-10 items-center justify-between gap-2 rounded-md px-3 py-1.5 text-sm no-underline {{if eq .AttemptID $cur}}bg-side-accent font-medium text-accent-fg{{else}}text-fg hover:bg-muted-bg{{end}}" href="/marking/{{$id}}?script={{.AttemptID}}"{{if eq .AttemptID $cur}} aria-current="true"{{end}}>
+        <span class="flex min-w-0 flex-col">
+          <span class="truncate">{{.StudentName}}</span>
+          <span class="truncate text-xs font-normal text-muted">{{with .RegNumber}}{{.}} · {{end}}Script {{printf "%03d" .Number}}</span>
+        </span>
         {{if .Pending}}<span class="pill bg-warn-bg text-warn">{{.Pending}}</span>{{else}}<span class="pill bg-ok-bg text-ok">Done</span>{{end}}
       </a>
       {{end}}
     </nav>
 
     <form class="flex min-w-0 flex-[999_1_480px] flex-col gap-4" method="post" action="/marking/{{.A.ID}}/{{.Current.AttemptID}}">
-      <div class="flex items-center justify-between text-sm text-muted">
-        <span class="font-medium text-fg">Script {{printf "%03d" .Current.Number}}</span>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+        <span class="flex flex-col">
+          <span class="font-medium text-fg" data-student>{{.Current.StudentName}}</span>
+          <span class="text-xs">{{with .Current.RegNumber}}{{.}} · {{end}}Script {{printf "%03d" .Current.Number}}</span>
+        </span>
         <span>Objective score: {{num .ObjScore}} / {{num .ObjMax}} (marked automatically)</span>
       </div>
       {{range $i, $it := .Items}}
