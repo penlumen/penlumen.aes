@@ -11,9 +11,11 @@ import (
 // Script is one finished attempt as a marker sees it: numbered, not named,
 // so marking is fair.
 type Script struct {
-	AttemptID string
-	Number    int
-	Pending   int // written theory answers not marked yet
+	AttemptID   string
+	Number      int
+	StudentName string
+	RegNumber   string
+	Pending     int // written theory answers not marked yet
 	Theory    int // theory answers written
 }
 
@@ -23,6 +25,7 @@ func (s *Store) Scripts(ctx context.Context, assessmentID string) ([]Script, err
 	rows, err := s.c().query(ctx, `
 		SELECT t.id,
 		       row_number() OVER (ORDER BY t.started_at, t.id),
+		       t.student_name, t.reg_number,
 		       count(*) FILTER (WHERE r.score IS NULL),
 		       count(r.question_id)
 		FROM attempts t
@@ -31,7 +34,7 @@ func (s *Store) Scripts(ctx context.Context, assessmentID string) ([]Script, err
 		  AND r.question_id IN (SELECT q.id FROM questions q JOIN sections s ON s.id = q.section_id
 		                        WHERE s.assessment_id = t.assessment_id AND s.kind = 'theory')
 		WHERE t.assessment_id = $1 AND t.status <> 'in_progress'
-		GROUP BY t.id, t.started_at
+		GROUP BY t.id, t.started_at, t.student_name, t.reg_number
 		ORDER BY t.started_at, t.id`, assessmentID)
 	if err != nil {
 		return nil, err
@@ -40,7 +43,7 @@ func (s *Store) Scripts(ctx context.Context, assessmentID string) ([]Script, err
 	var out []Script
 	for rows.Next() {
 		var sc Script
-		if err := rows.Scan(&sc.AttemptID, &sc.Number, &sc.Pending, &sc.Theory); err != nil {
+		if err := rows.Scan(&sc.AttemptID, &sc.Number, &sc.StudentName, &sc.RegNumber, &sc.Pending, &sc.Theory); err != nil {
 			return nil, err
 		}
 		if sc.Theory == 0 {
