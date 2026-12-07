@@ -5,9 +5,10 @@
     {{if or (eq .Tab "students") (eq .Tab "staff")}}
     <div class="flex flex-wrap items-start gap-2">
       <a class="btn btn-outline" href="/people/export?tab={{.Tab}}{{with .BranchFilter}}&amp;branch={{.}}{{end}}{{with .ClassFilter}}&amp;class={{.}}{{end}}{{with .Search}}&amp;q={{.}}{{end}}" data-export download>{{template "i-download"}}Export CSV</a>
-      <details class="group relative">
+      {{/* Full width below the button on a phone; a dropdown when wider. */}}
+      <details class="group relative open:max-sm:w-full">
         <summary class="btn btn-outline list-none [&::-webkit-details-marker]:hidden">{{template "i-upload"}}Import CSV</summary>
-        <form class="card absolute right-0 z-10 mt-2 flex w-80 flex-col gap-3 p-4 shadow-lg" method="post" action="/people/import" enctype="multipart/form-data">
+        <form class="card z-10 mt-2 flex w-full flex-col gap-3 p-4 shadow-lg sm:absolute sm:right-0 sm:w-80" method="post" action="/people/import" enctype="multipart/form-data">
           <input type="hidden" name="tab" value="{{.Tab}}">
           <input type="hidden" name="branch" value="{{.BranchFilter}}">
           <input type="hidden" name="class" value="{{.ClassFilter}}">
@@ -18,7 +19,7 @@
           <p class="text-sm text-fg-2">Columns: <strong>name, email, role, branches, password</strong>. Role is teacher, administrative or administrator; blank branches means every branch. Export first to get the layout.</p>
           {{end}}
           <p class="text-xs text-muted">Someone already here (same {{if eq .Tab "students"}}reg number{{else}}email{{end}}) is updated, not added twice. An empty {{if eq .Tab "students"}}PIN{{else}}password{{end}} keeps the one they have. People from Penlumen School only take a new {{if eq .Tab "students"}}PIN{{else}}password{{end}}.</p>
-          <input class="text-sm file:mr-3 file:rounded-md file:border file:border-line file:bg-card file:px-3 file:py-1.5 file:text-sm" type="file" name="file" accept=".csv,text/csv" required>
+          <input class="w-full min-w-0 text-sm file:mr-3 file:rounded-md file:border file:border-line file:bg-card file:px-3 file:py-1.5 file:text-sm" type="file" name="file" accept=".csv,text/csv" required>
           <button class="btn btn-primary btn-sm" type="submit">Import</button>
         </form>
       </details>

@@ -42,12 +42,15 @@
             {{with .ObjInstruction}}<span class="text-sm text-fg-2" data-instruction>Students see: <span class="font-medium text-fg">{{.}}</span></span>{{end}}
           </div>
           {{if $draft}}
-          <div class="flex flex-wrap gap-2">
-            <details class="group relative">
+          <div class="flex flex-wrap gap-2 max-sm:w-full">
+            {{/* On a phone the form opens full width below the button (a
+                dropdown pinned to the button ran off the screen); wider, it
+                drops down from the button. */}}
+            <details class="group relative open:max-sm:w-full">
               <summary class="btn btn-outline btn-sm list-none [&::-webkit-details-marker]:hidden">{{template "i-upload"}}Import CSV</summary>
-              <form class="card absolute right-0 z-10 mt-2 flex w-80 flex-col gap-3 p-4 shadow-lg" method="post" action="/assessments/{{.A.ID}}/import" enctype="multipart/form-data">
+              <form class="card z-10 mt-2 flex w-full flex-col gap-3 p-4 shadow-lg sm:absolute sm:right-0 sm:w-80" method="post" action="/assessments/{{.A.ID}}/import" enctype="multipart/form-data">
                 <p class="text-sm text-fg-2">Objective and theory questions from a spreadsheet saved as CSV. <a href="/questions-template.csv">Download the template</a>.</p>
-                <input class="text-sm file:mr-3 file:rounded-md file:border file:border-line file:bg-card file:px-3 file:py-1.5 file:text-sm" type="file" name="file" accept=".csv,text/csv" required>
+                <input class="w-full min-w-0 text-sm file:mr-3 file:rounded-md file:border file:border-line file:bg-card file:px-3 file:py-1.5 file:text-sm" type="file" name="file" accept=".csv,text/csv" required>
                 <button class="btn btn-primary btn-sm" type="submit">Import</button>
               </form>
             </details>
