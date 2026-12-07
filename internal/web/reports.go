@@ -134,9 +134,11 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, user *auth.User)
 	}
 	sm := summarise(a, attempts)
 	var qs []questionReport
-	for i, q := range questions {
+	shown := map[string]int{} // numbered from 1 in each section, as students saw them
+	for _, q := range questions {
 		st := stats[q.ID]
-		qr := questionReport{Question: q, Number: i + 1, Stat: st}
+		shown[q.Kind]++
+		qr := questionReport{Question: q, Number: shown[q.Kind], Stat: st}
 		qr.Right = percent(float64(st.Right), float64(sm.Sat))
 		if st.Marked > 0 {
 			qr.Average = percent(st.MarksSum/float64(st.Marked), q.Marks)

@@ -37,7 +37,7 @@
       <section class="card flex flex-col gap-4 p-5" id="objective" aria-labelledby="sec-a">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="flex flex-col gap-0.5">
-            <h2 id="sec-a" class="font-medium">Section A · Objective</h2>
+            <h2 id="sec-a" class="font-medium">Section · Objective</h2>
             <span class="text-xs text-muted">{{len .Objective}} questions · {{num .ObjMarks}} marks · marked automatically</span>
           </div>
           {{if $draft}}
@@ -78,7 +78,7 @@
 
       <section class="card flex flex-col gap-4 p-5" id="theory" aria-labelledby="sec-b">
         <div class="flex flex-col gap-0.5">
-          <h2 id="sec-b" class="font-medium">Section B · Theory</h2>
+          <h2 id="sec-b" class="font-medium">Section · Theory</h2>
           <span class="text-xs text-muted">{{len .Theory}} questions · {{if .A.TheoryAnswer}}answer any {{.A.TheoryAnswer}} · each student's best {{.A.TheoryAnswer}} count{{else}}{{num .TheoryMarks}} marks{{end}} · written answers, marked by a teacher</span>
         </div>
         {{if and .AnyChoices (or $draft .Correct)}}

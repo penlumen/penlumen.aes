@@ -257,20 +257,24 @@ func (s *Server) takeAssessment(w http.ResponseWriter, r *http.Request, user *au
 
 type examQuestion struct {
 	store.Question
-	Number  int
+	Number  int    // place in the exam (1 to all), for links and the navigator
+	Display int    // its number as shown: from 1 in each section
 	Section string // A or B
 	Chosen  int    // -1 when not answered
 	Text    string
 	Flagged bool
 	// Group is the group it's in, with its description, and First and
-	// Last the numbers of the group's questions.
+	// Last the (shown) numbers of the group's questions.
 	Group       *store.Group
 	First, Last int
 }
 
 // questionOrder is the order a student gets the questions in: as set, or
-// shuffled. A group's questions stay together and in order; the group moves
-// as one.
+// shuffled. Shuffling happens inside groups, never across them: a group
+// stays where the teacher put it, with its questions shuffled among
+// themselves (so they still follow its description). Questions outside
+// groups are shuffled among the places outside groups, objective and
+// theory each among their own.
 func questionOrder(questions []store.Question, shuffle bool) []string {
 	var units [][]string
 	at := map[string]int{}
@@ -285,7 +289,28 @@ func questionOrder(questions []store.Question, shuffle bool) []string {
 		units = append(units, []string{q.ID})
 	}
 	if shuffle {
-		rand.Shuffle(len(units), func(i, j int) { units[i], units[j] = units[j], units[i] })
+		grouped := map[int]bool{}
+		for _, i := range at {
+			grouped[i] = true
+		}
+		kindOf := map[string]string{}
+		for _, q := range questions {
+			kindOf[q.ID] = q.Kind
+		}
+		loose := map[string][]int{} // places of questions outside groups, by kind
+		for i, u := range units {
+			if grouped[i] {
+				rand.Shuffle(len(u), func(a, b int) { u[a], u[b] = u[b], u[a] })
+			} else {
+				k := kindOf[u[0]]
+				loose[k] = append(loose[k], i)
+			}
+		}
+		for _, places := range loose {
+			rand.Shuffle(len(places), func(a, b int) {
+				units[places[a]], units[places[b]] = units[places[b]], units[places[a]]
+			})
+		}
 	}
 	var order []string
 	for _, u := range units {
@@ -319,15 +344,18 @@ func (s *Server) renderExam(w http.ResponseWriter, r *http.Request, a store.Asse
 	for i := range groups {
 		groupByID[groups[i].ID] = &groups[i]
 	}
-	// Section A (objective) first, then B (theory), each in the student's order.
+	// The objective section first, then theory, each in the student's
+	// order and numbered from 1.
 	var list []examQuestion
+	shown := map[string]int{}
 	for _, kind := range []string{"objective", "theory"} {
 		for _, id := range at.QuestionOrder {
 			q, ok := byID[id]
 			if !ok || q.Kind != kind {
 				continue // deleted after the student started, or the other section
 			}
-			eq := examQuestion{Question: q, Number: len(list) + 1, Section: "A", Chosen: -1, Group: groupByID[q.GroupID]}
+			eq := examQuestion{Question: q, Number: len(list) + 1, Display: shown[kind] + 1, Section: "A", Chosen: -1, Group: groupByID[q.GroupID]}
+			shown[kind]++
 			if q.IsTheory() {
 				eq.Section = "B"
 			}
@@ -356,7 +384,7 @@ func (s *Server) renderExam(w http.ResponseWriter, r *http.Request, a store.Asse
 		for last < len(list)-1 && list[last+1].Group == g {
 			last++
 		}
-		list[i].First, list[i].Last = list[first].Number, list[last].Number
+		list[i].First, list[i].Last = list[first].Display, list[last].Display
 	}
 	var objective, theory int
 	for _, q := range list {
