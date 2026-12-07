@@ -39,6 +39,7 @@
           <div class="flex flex-col gap-0.5">
             <h2 id="sec-a" class="font-medium">Section · Objective</h2>
             <span class="text-xs text-muted">{{len .Objective}} questions · {{num .ObjMarks}} marks · marked automatically</span>
+            {{with .ObjInstruction}}<span class="text-sm text-fg-2" data-instruction>Students see: <span class="font-medium text-fg">{{.}}</span></span>{{end}}
           </div>
           {{if $draft}}
           <div class="flex flex-wrap gap-2">
@@ -79,19 +80,16 @@
       <section class="card flex flex-col gap-4 p-5" id="theory" aria-labelledby="sec-b">
         <div class="flex flex-col gap-0.5">
           <h2 id="sec-b" class="font-medium">Section · Theory</h2>
-          <span class="text-xs text-muted">{{len .Theory}} questions · {{if .A.TheoryAnswer}}answer any {{.A.TheoryAnswer}} · each student's best {{.A.TheoryAnswer}} count{{else}}{{num .TheoryMarks}} marks{{end}} · written answers, marked by a teacher</span>
+          <span class="text-xs text-muted">{{len .Theory}} questions · {{num .TheoryMarks}} marks · written answers, marked by a teacher</span>
+          {{with .TheoryInstruction}}<span class="text-sm text-fg-2" data-instruction>Students see: <span class="font-medium text-fg">{{.}}</span></span>{{end}}
+          {{if .Theory}}<span class="text-xs text-muted">How many to answer is set on each group ("Students answer: any N"); questions outside groups are always answered.</span>{{end}}
         </div>
-        {{if and .AnyChoices (or $draft .Correct)}}
-        <form class="flex flex-wrap items-center gap-2 text-sm" method="post" action="/assessments/{{.A.ID}}/theory-answer" data-theory-answer{{if not $draft}} onsubmit="return confirm('Students can already see this exam. Change how many theory questions they answer? Students writing see it when their page next loads, and the scores of students who finished are worked out again.')"{{end}}>
-          <label for="theory-answer">Students answer</label>
-          <select class="input h-9 w-auto" id="theory-answer" name="answer">
-            <option value="0">All {{len .Theory}}</option>
-            {{range .AnyChoices}}<option value="{{.}}" {{if eq . $.A.TheoryAnswer}}selected{{end}}>Any {{.}} of {{len $.Theory}}</option>{{end}}
-          </select>
-          <button class="btn btn-outline btn-sm" type="submit">Save</button>
+        {{if .A.TheoryAnswer}}
+        {{/* Set on the whole section before groups had their own setting. */}}
+        <form class="flex flex-wrap items-center gap-2 rounded-[10px] border border-warn-line bg-warn-bg px-3 py-2 text-sm text-warn" method="post" action="/assessments/{{.A.ID}}/theory-answer" data-theory-answer{{if not $draft}} onsubmit="return confirm('Students can already see this exam. Remove the section's answer-any setting? Scores of students who finished are worked out again.')"{{end}}>
+          <span>This section is set to "answer any {{.A.TheoryAnswer}} of {{len .Theory}}" (an older setting). Set it on the groups instead.</span>
+          {{if or $draft .Correct}}<input type="hidden" name="answer" value="0"><button class="btn btn-outline btn-sm" type="submit">Remove it</button>{{end}}
         </form>
-        {{else if .A.TheoryAnswer}}
-        <p class="text-sm text-fg-2">Students answer any {{.A.TheoryAnswer}} of {{len .Theory}}.</p>
         {{end}}
         {{range .TheoryItems}}
           {{if .Question}}{{template "b-question" (dict "Draft" $draft "Correct" $.Correct "ID" $id "Q" .Question "F" (index $.Forms .Question.ID) "Groups" $.TheoryGroups)}}

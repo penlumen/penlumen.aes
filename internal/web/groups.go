@@ -284,3 +284,69 @@ func (s *Server) moveGroup(w http.ResponseWriter, r *http.Request, user *auth.Us
 	}
 	http.Redirect(w, r, "/assessments/"+a.ID+"#g-"+gid, http.StatusSeeOther)
 }
+
+// instructionRun is a stretch of a section for its instruction: questions
+// outside groups (numbered First to Last), or one group with Count
+// questions.
+type instructionRun struct {
+	Group              *store.Group
+	First, Last, Count int
+}
+
+// sectionInstruction is what a section tells students to answer, made from
+// its groups' settings, e.g. "Answer all of questions 1–2, all in
+// Comprehension 1 and any 4 in Essays." With no "any N" group it's "Answer
+// all questions." (sectionAny is the section's own "answer any N" from
+// before groups had it, if it's still set.)
+func sectionInstruction(runs []instructionRun, sectionAny, total int) string {
+	if total == 0 {
+		return ""
+	}
+	if sectionAny > 0 && sectionAny < total {
+		return fmt.Sprintf("Answer any %d of the %d questions.", sectionAny, total)
+	}
+	anyN := false
+	for _, r := range runs {
+		if r.Group != nil && r.Group.Answer > 0 && r.Group.Answer < r.Count {
+			anyN = true
+		}
+	}
+	if !anyN {
+		return "Answer all questions."
+	}
+	var parts []string
+	for _, r := range runs {
+		switch {
+		case r.Group == nil && r.First == r.Last:
+			parts = append(parts, fmt.Sprintf("question %d", r.First))
+		case r.Group == nil:
+			parts = append(parts, fmt.Sprintf("all of questions %d–%d", r.First, r.Last))
+		case r.Group.Answer > 0 && r.Group.Answer < r.Count:
+			parts = append(parts, fmt.Sprintf("any %d in %s", r.Group.Answer, r.Group.Title))
+		default:
+			parts = append(parts, "all in "+r.Group.Title)
+		}
+	}
+	text := parts[0]
+	if n := len(parts); n > 1 {
+		text = strings.Join(parts[:n-1], ", ") + " and " + parts[n-1]
+	}
+	return "Answer " + text + "."
+}
+
+// builderInstruction is sectionInstruction for a section in the builder.
+func builderInstruction(items []builderItem, sectionAny, total int) string {
+	var runs []instructionRun
+	for _, it := range items {
+		if it.Question != nil {
+			if n := len(runs); n > 0 && runs[n-1].Group == nil {
+				runs[n-1].Last, runs[n-1].Count = it.Question.N, runs[n-1].Count+1
+				continue
+			}
+			runs = append(runs, instructionRun{First: it.Question.N, Last: it.Question.N, Count: 1})
+			continue
+		}
+		runs = append(runs, instructionRun{Group: it.Group, Count: len(it.Questions)})
+	}
+	return sectionInstruction(runs, sectionAny, total)
+}

@@ -233,3 +233,31 @@ func TestQuestionOrderShufflesEachSection(t *testing.T) {
 		t.Fatalf("not shuffled: %d objective orders, %d theory orders", len(objective), len(theory))
 	}
 }
+
+// A section's instruction comes from its groups' settings.
+func TestSectionInstruction(t *testing.T) {
+	c := &store.Group{Title: "Group C"}
+	d := &store.Group{Title: "Group D", Answer: 4}
+	cases := []struct {
+		runs []instructionRun
+		any  int
+		want string
+	}{
+		{[]instructionRun{{First: 1, Last: 5, Count: 5}}, 0, "Answer all questions."},
+		{[]instructionRun{{Group: c, Count: 3}, {Group: d, Count: 6}}, 0, "Answer all in Group C and any 4 in Group D."},
+		{[]instructionRun{{First: 1, Last: 2, Count: 2}, {Group: c, Count: 3}, {Group: d, Count: 6}}, 0,
+			"Answer all of questions 1–2, all in Group C and any 4 in Group D."},
+		{[]instructionRun{{Group: d, Count: 6}, {First: 1, Last: 1, Count: 1}}, 0, "Answer any 4 in Group D and question 1."},
+		{[]instructionRun{{Group: &store.Group{Title: "E", Answer: 3}, Count: 3}}, 0, "Answer all questions."}, // any 3 of 3 is all
+		{[]instructionRun{{First: 1, Last: 7, Count: 7}}, 4, "Answer any 4 of the 7 questions."},               // the older section setting
+	}
+	for _, c := range cases {
+		total := 0
+		for _, r := range c.runs {
+			total += r.Count
+		}
+		if got := sectionInstruction(c.runs, c.any, total); got != c.want {
+			t.Errorf("got %q, want %q", got, c.want)
+		}
+	}
+}
