@@ -95,7 +95,8 @@
       if (st.flagged) flagged++;
       navLinks[i].dataset.answered = st.answered;
       navLinks[i].dataset.flagged = st.flagged;
-      navLinks[i].setAttribute("aria-label", "Question " + (i + 1) +
+      navLinks[i].setAttribute("aria-label", "Section " + (s.dataset.kind === "theory" ? "B" : "A") +
+        ", question " + navLinks[i].textContent.trim() +
         (st.answered ? ", answered" : ", not answered") + (st.flagged ? ", flagged" : ""));
       segments[i].dataset.filled = st.answered;
       var count = s.querySelector("[data-words]");

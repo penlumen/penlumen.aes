@@ -3,6 +3,7 @@ package web
 import (
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -135,17 +136,42 @@ func TestQuestionGroups(t *testing.T) {
 	}
 }
 
-func TestQuestionOrderKeepsGroupsTogether(t *testing.T) {
+// Shuffling stays inside groups: each group keeps its place, with its
+// questions shuffled among themselves, and questions outside groups are
+// shuffled among the places outside groups.
+func TestQuestionOrderShufflesInsideGroups(t *testing.T) {
 	qs := []store.Question{{ID: "a"}, {ID: "g1", GroupID: "G"}, {ID: "g2", GroupID: "G"}, {ID: "g3", GroupID: "G"},
 		{ID: "b"}, {ID: "h1", GroupID: "H"}, {ID: "h2", GroupID: "H"}, {ID: "c"}}
 	if got := strings.Join(questionOrder(qs, false), ""); got != "ag1g2g3bh1h2c" {
 		t.Fatalf("unshuffled: %s", got)
 	}
-	for i := 0; i < 200; i++ {
-		got := strings.Join(questionOrder(qs, true), ",")
-		if !strings.Contains(got, "g1,g2,g3") || !strings.Contains(got, "h1,h2") || len(strings.Split(got, ",")) != 8 {
-			t.Fatalf("shuffled apart: %s", got)
+	in := func(id string, set ...string) bool { return slices.Contains(set, id) }
+	groupOrders, looseOrders := map[string]bool{}, map[string]bool{}
+	for i := 0; i < 300; i++ {
+		got := questionOrder(qs, true)
+		if len(got) != 8 {
+			t.Fatalf("shuffled: %v", got)
 		}
+		for _, p := range []int{1, 2, 3} {
+			if !in(got[p], "g1", "g2", "g3") {
+				t.Fatalf("group G moved: %v", got)
+			}
+		}
+		for _, p := range []int{5, 6} {
+			if !in(got[p], "h1", "h2") {
+				t.Fatalf("group H moved: %v", got)
+			}
+		}
+		for _, p := range []int{0, 4, 7} {
+			if !in(got[p], "a", "b", "c") {
+				t.Fatalf("a question outside groups went into one: %v", got)
+			}
+		}
+		groupOrders[strings.Join(got[1:4], "")] = true
+		looseOrders[got[0]+got[4]+got[7]] = true
+	}
+	if len(groupOrders) < 2 || len(looseOrders) < 2 {
+		t.Fatalf("not shuffled: %d group orders, %d orders outside groups", len(groupOrders), len(looseOrders))
 	}
 }
 
