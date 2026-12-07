@@ -266,6 +266,9 @@ type examQuestion struct {
 	Flagged bool
 	// Group is the group it's in, with its description.
 	Group *store.Group
+	// SectionStart: the first question of its section, which shows the
+	// section's instruction.
+	SectionStart bool
 }
 
 // navBlock is a run of the navigator's question buttons: the questions
@@ -273,6 +276,21 @@ type examQuestion struct {
 type navBlock struct {
 	Group     *store.Group
 	Questions []examQuestion
+}
+
+// examInstruction is sectionInstruction for a section on the exam page.
+func examInstruction(blocks []navBlock, sectionAny int) string {
+	var runs []instructionRun
+	total := 0
+	for _, b := range blocks {
+		r := instructionRun{Group: b.Group, Count: len(b.Questions)}
+		if len(b.Questions) > 0 {
+			r.First, r.Last = b.Questions[0].Display, b.Questions[len(b.Questions)-1].Display
+		}
+		runs = append(runs, r)
+		total += len(b.Questions)
+	}
+	return sectionInstruction(runs, sectionAny, total)
 }
 
 // navBlocks splits a section's questions into the navigator's runs.
@@ -411,6 +429,10 @@ func (s *Server) renderExam(w http.ResponseWriter, r *http.Request, a store.Asse
 			objective++
 		}
 	}
+	navObj, navTheory := navBlocks(list, "objective"), navBlocks(list, "theory")
+	for i := range list {
+		list[i].SectionStart = i == 0 || list[i-1].Kind != list[i].Kind
+	}
 	secondsLeft := max(int(at.Deadline.Sub(s.now()).Seconds()), 0)
 	monitored := false
 	if a.Settings.Proctoring {
@@ -423,12 +445,15 @@ func (s *Server) renderExam(w http.ResponseWriter, r *http.Request, a store.Asse
 		"A":            a,
 		"Attempt":      at,
 		"Questions":    list,
-		"NavObjective": navBlocks(list, "objective"),
-		"NavTheory":    navBlocks(list, "theory"),
-		"Objective":    objective,
-		"Theory":       theory,
-		"SecondsLeft":  secondsLeft,
-		"Monitored":    monitored,
+		"NavObjective": navObj,
+		"NavTheory":    navTheory,
+		// What each section tells students to answer, from its groups.
+		"ObjectiveInstruction": examInstruction(navObj, 0),
+		"TheoryInstruction":    examInstruction(navTheory, a.TheoryAnswer),
+		"Objective":            objective,
+		"Theory":               theory,
+		"SecondsLeft":          secondsLeft,
+		"Monitored":            monitored,
 	})
 }
 

@@ -86,7 +86,10 @@ func TestAnswerAnyTheory(t *testing.T) {
 	// While the exam is live: answer any 2 of 3. The total counts the two
 	// highest-marked questions; Amina's best two count.
 	_, page, _ := h.do(&teacher, "GET", "/assessments/"+id, nil)
-	mustContain(t, "builder", page, `action="/assessments/`+id+`/theory-answer"`, "Any 2 of 3")
+	// The section has no "answer any" control of its own now (groups do),
+	// and says what students see.
+	mustContain(t, "builder", page, "Students see: <span class=\"font-medium text-fg\">Answer all questions.</span>")
+	mustNotContain(t, "builder", page, `action="/assessments/`+id+`/theory-answer"`)
 	_, _, loc := h.do(&teacher, "POST", "/assessments/"+id+"/theory-answer", url.Values{"answer": {"2"}})
 	mustContain(t, "set any 2", loc, "any+2+of+the+3", "worked+out+again", "#theory")
 	if got := total(); got != 21 {
@@ -96,7 +99,10 @@ func TestAnswerAnyTheory(t *testing.T) {
 		t.Fatalf("score with best 2: %v, want 14", got)
 	}
 	_, page, _ = h.do(&teacher, "GET", "/assessments/"+id, nil)
-	mustContain(t, "builder after", page, "answer any 2 · each student's best 2 count", `<option value="2" selected>`)
+	// Set before groups had it: shown as an older setting, with a way to
+	// remove it.
+	mustContain(t, "builder after", page, "answer any 2 of 3\" (an older setting)", "Remove it",
+		"Answer any 2 of the 3 questions.")
 	_, page, _ = h.do(&teacher, "GET", "/marking/"+id, nil)
 	mustContain(t, "marking", page, "their best 2 count")
 
@@ -109,7 +115,7 @@ func TestAnswerAnyTheory(t *testing.T) {
 		`aria-label="Objective, question 1"`, `aria-label="Theory, question 1"`, "Section · Objective")
 	mustNotContain(t, "section labels", page, "Section A", "Section B")
 	mustNotContain(t, "numbering", page, "Question 4 of")
-	mustContain(t, "exam page", page, `data-answer-any="2"`, "Theory · answer any 2 of 3", "Section · Theory · answer any 2 of 3", "data-any-status")
+	mustContain(t, "exam page", page, `data-answer-any="2"`, "Answer any 2 of the 3 questions.", "data-any-status")
 
 	// Out of range means all; back to all, the scores follow.
 	h.do(&teacher, "POST", "/assessments/"+id+"/theory-answer", url.Values{"answer": {"3"}})
@@ -238,13 +244,16 @@ func TestGroupAnswerAny(t *testing.T) {
 		t.Fatalf("total with the group's any 2: %v, want 20", got)
 	}
 	_, page, _ = h.do(&teacher, "GET", "/assessments/"+id, nil)
-	mustContain(t, "builder after", page, "Answer any 2 of 3 · each student's best 2 count")
+	mustContain(t, "builder after", page, "Answer any 2 of 3 · each student's best 2 count",
+		"Students see: <span class=\"font-medium text-fg\">Answer question 1 and any 2 in Comprehension 1.</span>")
 
 	h.do(&teacher, "POST", "/assessments/"+id+"/status", url.Values{"action": {"schedule"}})
 	h.now = t0.Add(70 * time.Minute)
 	h.do(&amina, "POST", "/take/"+id+"/start", url.Values{"agree": {"on"}})
 	_, body, _ := h.do(&amina, "GET", "/take/"+id, nil)
-	mustContain(t, "exam page", body, `data-group="`+gid+`" data-group-answer="2"`, "answer any 2 of 3")
+	mustContain(t, "exam page", body, `data-group="`+gid+`" data-group-answer="2"`, "answer any 2 of 3",
+		"Answer question 1 and any 2 in Comprehension 1.", "data-instruction")
+	mustNotContain(t, "exam page", body, "Section · Theory · answer any")
 	attempt := attemptID(body)
 	answers := url.Values{}
 	for _, q := range qs {

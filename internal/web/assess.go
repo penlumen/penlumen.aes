@@ -665,8 +665,9 @@ func (s *Server) renderBuilderFull(w http.ResponseWriter, r *http.Request, statu
 		"CanEdit":      s.canEditDetails(r.Context(), a),
 		// After the draft, until scores are sent: questions and details can
 		// be corrected.
-		"Correct":    a.Status != "draft" && a.Status != "published",
-		"AnyChoices": answerChoices(len(written)),
+		"Correct":           a.Status != "draft" && a.Status != "published",
+		"ObjInstruction":    builderInstruction(builderItems(questions, groups, "objective"), 0, len(objective)),
+		"TheoryInstruction": builderInstruction(builderItems(questions, groups, "theory"), a.TheoryAnswer, len(written)),
 	})
 }
 

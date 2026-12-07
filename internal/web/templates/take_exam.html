@@ -41,7 +41,7 @@
         <section class="card flex flex-col gap-5 p-6" id="q{{.Number}}" data-question="{{.ID}}" data-kind="{{.Kind}}"{{with .Group}}{{if .Answer}} data-group="{{.ID}}" data-group-answer="{{.Answer}}"{{end}}{{end}} aria-labelledby="qt{{.Number}}">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="pill bg-accent text-accent-fg">Section · {{if .IsTheory}}Theory{{if and $.A.TheoryAnswer (gt $.Theory $.A.TheoryAnswer)}} · answer any {{$.A.TheoryAnswer}} of {{$.Theory}}{{end}}{{else}}Objective{{end}}</span>
+              <span class="pill bg-accent text-accent-fg">Section · {{if .IsTheory}}Theory{{else}}Objective{{end}}</span>
               <span class="font-medium text-fg-2">Question {{.Display}} of {{.Of}}{{with .Group}} · {{.Title}}{{end}}</span>
               <span class="text-xs text-muted">· {{num .Marks}} {{if eq .Marks 1.0}}mark{{else}}marks{{end}}</span>
             </div>
@@ -50,6 +50,7 @@
               {{template "i-flag"}}<span class="group-has-checked:hidden">Flag for review</span><span class="hidden group-has-checked:inline">Flagged</span>
             </label>
           </div>
+          {{if .SectionStart}}<p class="rounded-[10px] border border-primary/30 bg-accent px-4 py-2.5 text-sm font-medium text-accent-fg" data-instruction>{{if .IsTheory}}{{$.TheoryInstruction}}{{else}}{{$.ObjectiveInstruction}}{{end}}</p>{{end}}
           {{$eq := .}}
           {{with .Group}}
           <details class="rounded-[10px] border border-line bg-soft" open data-description>
@@ -94,12 +95,10 @@
               {{range .Questions}}<span class="h-1.5 flex-1 rounded-full bg-line data-[filled=true]:bg-primary" data-seg></span>{{end}}
             </div>
           </div>
-          {{template "nav-group" (dict "Label" "Section · Objective" "Blocks" .NavObjective "Count" .Objective)}}
+          {{template "nav-group" (dict "Label" "Section · Objective" "Instruction" .ObjectiveInstruction "Blocks" .NavObjective "Count" .Objective)}}
+          {{template "nav-group" (dict "Label" "Section · Theory" "Instruction" .TheoryInstruction "Blocks" .NavTheory "Count" .Theory)}}
           {{if and .A.TheoryAnswer (gt .Theory .A.TheoryAnswer)}}
-          {{template "nav-group" (dict "Label" (printf "Section · Theory · answer any %d of %d" .A.TheoryAnswer .Theory) "Blocks" .NavTheory "Count" .Theory)}}
           <p class="-mt-2 text-xs text-muted data-[over=true]:font-medium data-[over=true]:text-warn" data-any-status role="status"><span data-any-count>0</span> of {{.A.TheoryAnswer}} theory answered</p>
-          {{else}}
-          {{template "nav-group" (dict "Label" "Section · Theory" "Blocks" .NavTheory "Count" .Theory)}}
           {{end}}
           <div class="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted">
             <span class="inline-flex items-center gap-1.5"><i class="size-2.5 rounded-sm bg-primary"></i>Answered</span>
@@ -138,8 +137,9 @@
 {{if .Count}}
 <div class="flex flex-col gap-2">
   <span class="text-[11px] font-medium tracking-wide text-muted uppercase">{{.Label}}</span>
+  {{with .Instruction}}<span class="-mt-1 text-xs text-fg-2">{{.}}</span>{{end}}
   {{range .Blocks}}
-  {{with .Group}}<span class="text-xs font-medium text-fg-2">{{.Title}}</span>{{end}}
+  {{$b := .}}{{with .Group}}<span class="text-xs font-medium text-fg-2">{{.Title}}{{if and .Answer (lt .Answer (len $b.Questions))}}<span class="font-normal text-muted"> · answer any {{.Answer}}</span>{{end}}</span>{{end}}
   <div class="grid grid-cols-6 gap-1.5">
     {{range .Questions}}
     <a class="relative flex h-9 items-center justify-center rounded-md border border-line bg-card text-[13px] font-medium text-fg-2 no-underline data-[answered=true]:border-primary data-[answered=true]:bg-primary data-[answered=true]:text-on-primary data-[current=true]:ring-2 data-[current=true]:ring-focus data-[current=true]:ring-offset-2 data-[flagged=true]:after:absolute data-[flagged=true]:after:-top-1 data-[flagged=true]:after:-right-1 data-[flagged=true]:after:size-2.5 data-[flagged=true]:after:rounded-full data-[flagged=true]:after:border-2 data-[flagged=true]:after:border-card data-[flagged=true]:after:bg-flag data-[flagged=true]:after:content-['']" href="#q{{.Number}}" data-goto="{{.Number}}" aria-label="{{if .IsTheory}}Theory{{else}}Objective{{end}}{{with .Group}}, {{.Title}}{{end}}, question {{.Display}}" data-label="{{if .IsTheory}}Theory{{else}}Objective{{end}}{{with .Group}}, {{.Title}}{{end}}, question {{.Display}}">{{.Display}}</a>

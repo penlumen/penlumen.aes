@@ -36,7 +36,9 @@
   }
 
   // Picking a branch offers only its classes (named without the branch).
-  var branchSel = form.querySelector("[data-branch]");
+  // The branch picker is only there when the school has more than one
+  // branch. (Class options carry data-branch too, so match the select only.)
+  var branchSel = form.querySelector("select[data-branch]");
   function filterClasses() {
     if (!branchSel) return;
     var branch = branchSel.value;
