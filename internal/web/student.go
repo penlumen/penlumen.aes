@@ -272,8 +272,9 @@ type examQuestion struct {
 // questionOrder is the order a student gets the questions in: as set, or
 // shuffled. Shuffling happens inside groups, never across them: a group
 // stays where the teacher put it, with its questions shuffled among
-// themselves (so they still follow its description), and questions outside
-// groups are shuffled among the places outside groups.
+// themselves (so they still follow its description). Questions outside
+// groups are shuffled among the places outside groups, objective and
+// theory each among their own.
 func questionOrder(questions []store.Question, shuffle bool) []string {
 	var units [][]string
 	at := map[string]int{}
@@ -292,17 +293,24 @@ func questionOrder(questions []store.Question, shuffle bool) []string {
 		for _, i := range at {
 			grouped[i] = true
 		}
-		var loose []int // places of questions outside groups
+		kindOf := map[string]string{}
+		for _, q := range questions {
+			kindOf[q.ID] = q.Kind
+		}
+		loose := map[string][]int{} // places of questions outside groups, by kind
 		for i, u := range units {
 			if grouped[i] {
 				rand.Shuffle(len(u), func(a, b int) { u[a], u[b] = u[b], u[a] })
 			} else {
-				loose = append(loose, i)
+				k := kindOf[u[0]]
+				loose[k] = append(loose[k], i)
 			}
 		}
-		rand.Shuffle(len(loose), func(a, b int) {
-			units[loose[a]], units[loose[b]] = units[loose[b]], units[loose[a]]
-		})
+		for _, places := range loose {
+			rand.Shuffle(len(places), func(a, b int) {
+				units[places[a]], units[places[b]] = units[places[b]], units[places[a]]
+			})
+		}
 	}
 	var order []string
 	for _, u := range units {
@@ -336,7 +344,7 @@ func (s *Server) renderExam(w http.ResponseWriter, r *http.Request, a store.Asse
 	for i := range groups {
 		groupByID[groups[i].ID] = &groups[i]
 	}
-	// Section A (objective) first, then B (theory), each in the student's
+	// The objective section first, then theory, each in the student's
 	// order and numbered from 1.
 	var list []examQuestion
 	shown := map[string]int{}

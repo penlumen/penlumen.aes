@@ -103,12 +103,13 @@ func TestAnswerAnyTheory(t *testing.T) {
 	// Students writing see the rule.
 	h.do(&tobi, "POST", "/take/"+id+"/start", url.Values{"agree": {"on"}})
 	_, page, _ = h.do(&tobi, "GET", "/take/"+id, nil)
-	// Section B is numbered from 1 again: question 1 of 1 objective, then
+	// Theory is numbered from 1 again: question 1 of 1 objective, then
 	// questions 1–3 of 3 theory.
 	mustContain(t, "numbering", page, "Question 1 of 1</span>", "Question 1 of 3</span>", "Question 3 of 3</span>",
-		`aria-label="Section A, question 1">1</a>`, `aria-label="Section B, question 1">1</a>`)
+		`aria-label="Objective, question 1">1</a>`, `aria-label="Theory, question 1">1</a>`, "Section · Objective")
+	mustNotContain(t, "section labels", page, "Section A", "Section B")
 	mustNotContain(t, "numbering", page, "Question 4 of")
-	mustContain(t, "exam page", page, `data-answer-any="2"`, "Theory · answer any 2 of 3", "Section B · Theory · answer any 2 of 3", "data-any-status")
+	mustContain(t, "exam page", page, `data-answer-any="2"`, "Theory · answer any 2 of 3", "Section · Theory · answer any 2 of 3", "data-any-status")
 
 	// Out of range means all; back to all, the scores follow.
 	h.do(&teacher, "POST", "/assessments/"+id+"/theory-answer", url.Values{"answer": {"3"}})

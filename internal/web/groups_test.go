@@ -188,3 +188,24 @@ func TestQuestionsTemplate(t *testing.T) {
 		t.Fatalf("template:\n%s\nwant:\n%s", body, want)
 	}
 }
+
+// Without groups, objective questions are shuffled among themselves and
+// theory questions among themselves.
+func TestQuestionOrderShufflesEachSection(t *testing.T) {
+	qs := []store.Question{{ID: "o1", Kind: "objective"}, {ID: "o2", Kind: "objective"}, {ID: "o3", Kind: "objective"},
+		{ID: "t1", Kind: "theory"}, {ID: "t2", Kind: "theory"}, {ID: "t3", Kind: "theory"}}
+	objective, theory := map[string]bool{}, map[string]bool{}
+	for i := 0; i < 300; i++ {
+		got := questionOrder(qs, true)
+		for p, id := range got {
+			if (p < 3) != strings.HasPrefix(id, "o") {
+				t.Fatalf("objective and theory mixed: %v", got)
+			}
+		}
+		objective[strings.Join(got[:3], "")] = true
+		theory[strings.Join(got[3:], "")] = true
+	}
+	if len(objective) < 2 || len(theory) < 2 {
+		t.Fatalf("not shuffled: %d objective orders, %d theory orders", len(objective), len(theory))
+	}
+}

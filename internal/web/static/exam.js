@@ -95,7 +95,7 @@
       if (st.flagged) flagged++;
       navLinks[i].dataset.answered = st.answered;
       navLinks[i].dataset.flagged = st.flagged;
-      navLinks[i].setAttribute("aria-label", "Section " + (s.dataset.kind === "theory" ? "B" : "A") +
+      navLinks[i].setAttribute("aria-label", (s.dataset.kind === "theory" ? "Theory" : "Objective") +
         ", question " + navLinks[i].textContent.trim() +
         (st.answered ? ", answered" : ", not answered") + (st.flagged ? ", flagged" : ""));
       segments[i].dataset.filled = st.answered;
