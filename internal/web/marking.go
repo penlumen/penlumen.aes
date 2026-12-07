@@ -59,6 +59,7 @@ type markItem struct {
 	Score   *float64
 	Comment string
 	Group   *store.Group // shown (folded) with the group's first question
+	N       int          // its number, as students saw it
 }
 
 func (s *Server) marking(w http.ResponseWriter, r *http.Request, user *auth.User) {
@@ -142,6 +143,7 @@ func (s *Server) markItems(r *http.Request, a store.Assessment, attemptID string
 	var items []markItem
 	var objScore, objMax float64
 	shown := map[string]bool{}
+	numbers := questionNumbers(questions)
 	for _, q := range questions {
 		resp := responses[q.ID]
 		if !q.IsTheory() {
@@ -151,7 +153,7 @@ func (s *Server) markItems(r *http.Request, a store.Assessment, attemptID string
 			}
 			continue
 		}
-		item := markItem{Question: q, Score: resp.Score, Comment: resp.Comment}
+		item := markItem{Question: q, Score: resp.Score, Comment: resp.Comment, N: numbers[q.ID]}
 		if g := groupByID[q.GroupID]; g != nil && !shown[g.ID] {
 			item.Group, shown[g.ID] = g, true
 		}

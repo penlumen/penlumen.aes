@@ -50,17 +50,37 @@ func TestQuestionGroups(t *testing.T) {
 	objective("Was it raining?", group)
 
 	_, page, _ = h.do(&teacher, "GET", here+"?group="+group+"&kind=objective", nil)
-	mustContain(t, "builder", page, `id="g-`+group+`"`, "Group · questions 2–3", "Comprehension 1",
+	mustContain(t, "builder", page, `id="g-`+group+`"`, "Group · 2 questions", "Comprehension 1", "data-group-toggle",
 		"Ada walked to <b>school</b> in the rain.", "Add a question to this group",
 		`<option value="`+group+`" selected>Comprehension 1</option>`)
 	// In order: the ungrouped one, the group (its two), then the one after.
-	order := regexp.MustCompile(`<div class="rich min-w-0">(?:<p>)?([^<]+)`).FindAllStringSubmatch(page, -1)
+	orderRe := regexp.MustCompile(`<div class="rich min-w-0">(?:<p>)?([^<]+)`)
+	order := orderRe.FindAllStringSubmatch(page, -1)
 	var got []string
 	for _, m := range order {
 		got = append(got, m[1])
 	}
 	if strings.Join(got, "|") != "Before any group?|Who walked?|Was it raining?|After the group" {
 		t.Fatalf("builder order = %v", got)
+	}
+	// Moved down past "After the group", then back up.
+	builderOrder := func() string {
+		_, page, _ := h.do(&teacher, "GET", here, nil)
+		var got []string
+		for _, m := range orderRe.FindAllStringSubmatch(page, -1) {
+			got = append(got, m[1])
+		}
+		return strings.Join(got, "|")
+	}
+	_, _, loc = h.do(&teacher, "POST", here+"/groups/"+group+"/move", url.Values{"dir": {"down"}})
+	mustContain(t, "move down", loc, "#g-"+group)
+	if got := builderOrder(); got != "Before any group?|After the group|Who walked?|Was it raining?" {
+		t.Fatalf("after moving down: %s", got)
+	}
+	h.do(&teacher, "POST", here+"/groups/"+group+"/move", url.Values{"dir": {"down"}}) // already last: stays
+	h.do(&teacher, "POST", here+"/groups/"+group+"/move", url.Values{"dir": {"up"}})
+	if got := builderOrder(); got != "Before any group?|Who walked?|Was it raining?|After the group" {
+		t.Fatalf("after moving back up: %s", got)
 	}
 
 	// Renamed; then a question moved out of the group and back in.
@@ -125,8 +145,12 @@ func TestQuestionGroups(t *testing.T) {
 	h.do(&amina, "POST", "/take/"+id+"/start", url.Values{"agree": {"on"}})
 	_, page, _ = h.do(&amina, "GET", "/take/"+id, nil)
 	mustContain(t, "exam page", page, "data-description", "Description A", "Ada walked to school in the rain.", "Roses are red.")
-	if !regexp.MustCompile(`Description A<span class="font-normal text-muted"> · for questions (\d+)–(\d+)`).MatchString(page) {
+	// Numbered from 1 again inside the group.
+	if !regexp.MustCompile(`Description A<span class="font-normal text-muted"> · for questions 1–\d+`).MatchString(page) {
 		t.Errorf("no question range on the description")
+	}
+	if !regexp.MustCompile(`Question 1 of \d+ · Description A</span>`).MatchString(page) {
+		t.Errorf("group questions aren't numbered from 1")
 	}
 
 	// Groups are locked with the questions once it's scheduled.

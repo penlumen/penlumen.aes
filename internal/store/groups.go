@@ -84,13 +84,14 @@ func (s *Store) AddGroup(ctx context.Context, assessmentID string, g Group) (str
 	return id, nil
 }
 
-// UpdateGroup saves a group's name and description. Only drafts change.
+// UpdateGroup saves a group's name and description: freely in a draft, and
+// as a correction after that, until the scores are sent.
 func (s *Store) UpdateGroup(ctx context.Context, assessmentID string, g Group) error {
 	n, err := s.c().exec(ctx, `
 		UPDATE question_groups SET title = $3, description = $4
 		WHERE id = $2 AND section_id IN (
 			SELECT s.id FROM sections s JOIN assessments a ON a.id = s.assessment_id
-			WHERE a.id = $1 AND a.status = 'draft')`,
+			WHERE a.id = $1 AND a.status IN ('draft', 'scheduled', 'closed'))`,
 		assessmentID, g.ID, g.Title, g.Description)
 	if err != nil {
 		return err
@@ -219,4 +220,66 @@ func (s *Store) SetGroupAnswer(ctx context.Context, assessmentID, groupID string
 		return err
 	}
 	return tx.Commit()
+}
+
+// MoveGroup moves a group one place up (-1) or down (+1) in its section,
+// past the question or group next to it. Only drafts change. It reports
+// whether it moved (not past either end).
+func (s *Store) MoveGroup(ctx context.Context, assessmentID, groupID string, step int) (bool, error) {
+	tx, c, err := s.begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	var sectionID string
+	err = c.row(ctx, `
+		SELECT g.section_id FROM question_groups g
+		JOIN sections s ON s.id = g.section_id JOIN assessments a ON a.id = s.assessment_id
+		WHERE g.id = $2 AND a.id = $1 AND a.status = 'draft'`, assessmentID, groupID).Scan(&sectionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, ErrStatus
+	}
+	if err != nil {
+		return false, err
+	}
+	// The section's places: questions outside groups and groups share one
+	// order.
+	type place struct{ table, id string }
+	rows, err := c.query(ctx, `
+		SELECT 'questions', id, position FROM questions WHERE section_id = $1 AND group_id IS NULL
+		UNION ALL
+		SELECT 'question_groups', id, position FROM question_groups WHERE section_id = $1
+		ORDER BY 3, 2`, sectionID)
+	if err != nil {
+		return false, err
+	}
+	var places []place
+	at := -1
+	for rows.Next() {
+		var p place
+		var pos int
+		if err := rows.Scan(&p.table, &p.id, &pos); err != nil {
+			rows.Close()
+			return false, err
+		}
+		if p.table == "question_groups" && p.id == groupID {
+			at = len(places)
+		}
+		places = append(places, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	to := at + step
+	if at < 0 || to < 0 || to >= len(places) {
+		return false, nil
+	}
+	places[at], places[to] = places[to], places[at]
+	for i, p := range places {
+		if _, err := c.exec(ctx, `UPDATE `+p.table+` SET position = $2 WHERE id = $1`, p.id, i+1); err != nil {
+			return false, err
+		}
+	}
+	return true, tx.Commit()
 }

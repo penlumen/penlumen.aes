@@ -258,15 +258,37 @@ func (s *Server) takeAssessment(w http.ResponseWriter, r *http.Request, user *au
 type examQuestion struct {
 	store.Question
 	Number  int    // place in the exam (1 to all), for links and the navigator
-	Display int    // its number as shown: from 1 in each section
+	Display int    // its number as shown: from 1 in each section, and from 1 again in each group
+	Of      int    // how many it's numbered among: its group's questions, or the section's outside groups
 	Section string // A or B
 	Chosen  int    // -1 when not answered
 	Text    string
 	Flagged bool
-	// Group is the group it's in, with its description, and First and
-	// Last the (shown) numbers of the group's questions.
-	Group       *store.Group
-	First, Last int
+	// Group is the group it's in, with its description.
+	Group *store.Group
+}
+
+// navBlock is a run of the navigator's question buttons: the questions
+// outside groups, or one group's (with its name).
+type navBlock struct {
+	Group     *store.Group
+	Questions []examQuestion
+}
+
+// navBlocks splits a section's questions into the navigator's runs.
+func navBlocks(list []examQuestion, kind string) []navBlock {
+	var out []navBlock
+	for _, q := range list {
+		if q.Kind != kind {
+			continue
+		}
+		if n := len(out); n > 0 && out[n-1].Group == q.Group {
+			out[n-1].Questions = append(out[n-1].Questions, q)
+			continue
+		}
+		out = append(out, navBlock{Group: q.Group, Questions: []examQuestion{q}})
+	}
+	return out
 }
 
 // questionOrder is the order a student gets the questions in: as set, or
@@ -345,17 +367,15 @@ func (s *Server) renderExam(w http.ResponseWriter, r *http.Request, a store.Asse
 		groupByID[groups[i].ID] = &groups[i]
 	}
 	// The objective section first, then theory, each in the student's
-	// order and numbered from 1.
+	// order.
 	var list []examQuestion
-	shown := map[string]int{}
 	for _, kind := range []string{"objective", "theory"} {
 		for _, id := range at.QuestionOrder {
 			q, ok := byID[id]
 			if !ok || q.Kind != kind {
 				continue // deleted after the student started, or the other section
 			}
-			eq := examQuestion{Question: q, Number: len(list) + 1, Display: shown[kind] + 1, Section: "A", Chosen: -1, Group: groupByID[q.GroupID]}
-			shown[kind]++
+			eq := examQuestion{Question: q, Number: len(list) + 1, Section: "A", Chosen: -1, Group: groupByID[q.GroupID]}
 			if q.IsTheory() {
 				eq.Section = "B"
 			}
@@ -371,20 +391,17 @@ func (s *Server) renderExam(w http.ResponseWriter, r *http.Request, a store.Asse
 			list = append(list, eq)
 		}
 	}
-	// Each group's question numbers, for "Questions 3–6".
+	// Numbered as shown: each section from 1, each group from 1 again.
+	ordered := make([]store.Question, len(list))
+	for i, q := range list {
+		ordered[i] = q.Question
+	}
+	numbers, of := questionNumbers(ordered), map[string]int{}
+	for _, q := range list {
+		of[q.GroupID+"|"+q.Kind]++
+	}
 	for i := range list {
-		g := list[i].Group
-		if g == nil {
-			continue
-		}
-		first, last := i, i
-		for first > 0 && list[first-1].Group == g {
-			first--
-		}
-		for last < len(list)-1 && list[last+1].Group == g {
-			last++
-		}
-		list[i].First, list[i].Last = list[first].Display, list[last].Display
+		list[i].Display, list[i].Of = numbers[list[i].ID], of[list[i].GroupID+"|"+list[i].Kind]
 	}
 	var objective, theory int
 	for _, q := range list {
@@ -403,13 +420,15 @@ func (s *Server) renderExam(w http.ResponseWriter, r *http.Request, a store.Asse
 		}
 	}
 	s.render(w, r, http.StatusOK, "take_exam.html", map[string]any{
-		"A":           a,
-		"Attempt":     at,
-		"Questions":   list,
-		"Objective":   objective,
-		"Theory":      theory,
-		"SecondsLeft": secondsLeft,
-		"Monitored":   monitored,
+		"A":            a,
+		"Attempt":      at,
+		"Questions":    list,
+		"NavObjective": navBlocks(list, "objective"),
+		"NavTheory":    navBlocks(list, "theory"),
+		"Objective":    objective,
+		"Theory":       theory,
+		"SecondsLeft":  secondsLeft,
+		"Monitored":    monitored,
 	})
 }
 
