@@ -106,7 +106,7 @@ func TestAnswerAnyTheory(t *testing.T) {
 	// Theory is numbered from 1 again: question 1 of 1 objective, then
 	// questions 1–3 of 3 theory.
 	mustContain(t, "numbering", page, "Question 1 of 1</span>", "Question 1 of 3</span>", "Question 3 of 3</span>",
-		`aria-label="Objective, question 1">1</a>`, `aria-label="Theory, question 1">1</a>`, "Section · Objective")
+		`aria-label="Objective, question 1"`, `aria-label="Theory, question 1"`, "Section · Objective")
 	mustNotContain(t, "section labels", page, "Section A", "Section B")
 	mustNotContain(t, "numbering", page, "Question 4 of")
 	mustContain(t, "exam page", page, `data-answer-any="2"`, "Theory · answer any 2 of 3", "Section · Theory · answer any 2 of 3", "data-any-status")
@@ -260,6 +260,20 @@ func TestGroupAnswerAny(t *testing.T) {
 	if got := scoreOf(t, h, attempt); got != 17 { // 8 + the group's best 2 (5 + 4)
 		t.Fatalf("score: %v, want 17", got)
 	}
+
+	// While live, the group can be corrected (after confirming), not moved.
+	_, page, _ = h.do(&teacher, "GET", "/assessments/"+id, nil)
+	mustContain(t, "builder while live", page, "Correct group")
+	mustNotContain(t, "builder while live", page, "/groups/"+gid+"/move")
+	_, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/groups/"+gid, url.Values{"title": {"Passage 1"}, "description": {"<p>Read this.</p>"}})
+	mustContain(t, "group edit without confirming", loc, "Use+Correct")
+	_, _, loc = h.do(&teacher, "POST", "/assessments/"+id+"/groups/"+gid, url.Values{"title": {"Passage 1"}, "description": {"<p>Read this.</p>"}, "force": {"1"}})
+	mustContain(t, "group corrected", loc, "Group+corrected")
+	if g, _ := h.store.Group(t.Context(), id, gid); g.Title != "Passage 1" {
+		t.Fatalf("group title: %q", g.Title)
+	}
+	code, _, _ := h.do(&teacher, "POST", "/assessments/"+id+"/groups/"+gid+"/move", url.Values{"dir": {"up"}})
+	expect(t, "moving a group while live", code, 409)
 
 	// The section then asks for any 2 (counting the group's answers as
 	// questions): 8 + 5. The total: 10 + 5.

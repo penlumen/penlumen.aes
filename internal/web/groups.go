@@ -70,6 +70,8 @@ func builderItems(questions []store.Question, groups []store.Group, kind string)
 		entries = append(entries, entry{q.Position, builderItem{Question: &bq}})
 	}
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].pos < entries[j].pos })
+	// Numbered as students see them: questions outside groups from 1, and
+	// each group's from 1 again.
 	out := make([]builderItem, len(entries))
 	n := 0
 	for i, e := range entries {
@@ -78,12 +80,10 @@ func builderItems(questions []store.Question, groups []store.Group, kind string)
 			n++
 			it.Question.N = n
 		}
-		it.First = n + 1
 		for k := range it.Questions {
-			n++
-			it.Questions[k].N = n
+			it.Questions[k].N = k + 1
 		}
-		it.Last = n
+		it.First, it.Last = 1, len(it.Questions)
 		out[i] = it
 	}
 	return out
@@ -139,6 +139,17 @@ func (s *Server) updateGroup(w http.ResponseWriter, r *http.Request, user *auth.
 		s.fail(w, r, http.StatusBadRequest, "The form couldn't be read.")
 		return
 	}
+	// After the draft: corrections only, confirmed, until scores are sent.
+	here := "/assessments/" + a.ID + "#g-" + old.ID
+	correcting := a.Status != "draft"
+	if correcting && a.Status == "published" {
+		back(w, r, here, "Scores were sent to Penlumen School, so groups can't change.")
+		return
+	}
+	if correcting && r.PostFormValue("force") != "1" {
+		back(w, r, here, "Students can already see this exam. Use Correct on the group to change it.")
+		return
+	}
 	r.PostForm.Set("kind", old.Kind)
 	g, gf := readGroup(r)
 	g.ID, gf.ID = old.ID, old.ID
@@ -150,7 +161,12 @@ func (s *Server) updateGroup(w http.ResponseWriter, r *http.Request, user *auth.
 		s.failErr(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/assessments/"+a.ID+"#g-"+g.ID, http.StatusSeeOther)
+	if correcting {
+		slog.Info("group corrected", "assessment", a.ID, "group", g.ID, "by", user.Sub)
+		back(w, r, here, "Group corrected. Students see it when their page next loads.")
+		return
+	}
+	http.Redirect(w, r, here, http.StatusSeeOther)
 }
 
 // deleteGroup removes a group, keeping its questions (as ordinary ones)
@@ -230,4 +246,41 @@ func (s *Server) setGroupAnswer(w http.ResponseWriter, r *http.Request, user *au
 		msg += " Scores of students who finished were worked out again."
 	}
 	back(w, r, here, msg)
+}
+
+// questionNumbers numbers questions as students see them, given in their
+// order: each section counts its questions outside groups from 1, and each
+// group counts its own questions from 1 again.
+func questionNumbers(questions []store.Question) map[string]int {
+	out := map[string]int{}
+	loose, inGroup := map[string]int{}, map[string]int{}
+	for _, q := range questions {
+		if q.GroupID != "" {
+			inGroup[q.GroupID]++
+			out[q.ID] = inGroup[q.GroupID]
+		} else {
+			loose[q.Kind]++
+			out[q.ID] = loose[q.Kind]
+		}
+	}
+	return out
+}
+
+// moveGroup moves a group up or down its section, past the question or
+// group next to it, in a draft.
+func (s *Server) moveGroup(w http.ResponseWriter, r *http.Request, user *auth.User) {
+	a, ok := s.loadForStaff(w, r, user)
+	if !ok {
+		return
+	}
+	gid := r.PathValue("gid")
+	step := 1
+	if r.PostFormValue("dir") == "up" {
+		step = -1
+	}
+	if _, err := s.store.MoveGroup(r.Context(), a.ID, gid, step); err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/assessments/"+a.ID+"#g-"+gid, http.StatusSeeOther)
 }

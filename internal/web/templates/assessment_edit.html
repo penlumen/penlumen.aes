@@ -186,6 +186,24 @@
 <script>
   // Cancel closes the form it's in (the "Add…" or "Edit" button shows
   // again) without reloading the page.
+  // Groups fold away to their name, and stay folded on this computer
+  // (a group with a form showing a problem stays open).
+  document.querySelectorAll("[data-group-toggle]").forEach(function (b) {
+    var key = "ams-group-folded-" + b.dataset.groupToggle;
+    var body = document.getElementById(b.getAttribute("aria-controls"));
+    function set(folded) {
+      body.hidden = folded;
+      b.setAttribute("aria-expanded", folded ? "false" : "true");
+      b.querySelector("[data-label]").textContent = folded ? "Expand" : "Collapse";
+      try { if (folded) localStorage.setItem(key, "1"); else localStorage.removeItem(key); } catch (e) {}
+    }
+    var folded = false;
+    try { folded = localStorage.getItem(key) === "1"; } catch (e) {}
+    if (body.querySelector("details[open] form, [role=alert]") || location.hash === "#" + body.parentElement.id) folded = false;
+    b.hidden = false;
+    set(folded);
+    b.addEventListener("click", function () { set(!body.hidden); });
+  });
   document.querySelectorAll("[data-close]").forEach(function (b) {
     b.hidden = false;
     b.addEventListener("click", function (e) {
@@ -312,10 +330,18 @@
 <div class="flex scroll-mt-4 flex-col gap-3 rounded-[12px] border border-primary/30 bg-soft p-3.5" id="g-{{$g.ID}}">
   <div class="flex flex-wrap items-start justify-between gap-3 px-1">
     <div class="flex min-w-0 flex-col gap-0.5">
-      <span class="text-xs font-medium tracking-wide text-primary uppercase">Group{{if .It.Questions}} · questions {{.It.First}}{{if ne .It.First .It.Last}}–{{.It.Last}}{{end}}{{end}}</span>
+      <span class="text-xs font-medium tracking-wide text-primary uppercase">Group{{with .It.Questions}} · {{len .}} {{if eq (len .) 1}}question{{else}}questions{{end}}{{end}}</span>
       <h3 class="font-medium">{{$g.Title}}</h3>
       {{if $g.Answer}}<span class="text-xs text-muted" data-group-any>Answer any {{$g.Answer}} of {{len .It.Questions}} · each student's best {{$g.Answer}} count</span>{{end}}
     </div>
+    <div class="flex items-center gap-0.5">
+    {{if $draft}}
+    <form method="post" action="/assessments/{{$id}}/groups/{{$g.ID}}/move" class="flex">
+      <button class="btn btn-ghost btn-sm px-2 text-muted" type="submit" name="dir" value="up" aria-label="Move {{$g.Title}} up"><span class="inline-flex rotate-180">{{template "i-chevron-down"}}</span></button>
+      <button class="btn btn-ghost btn-sm px-2 text-muted" type="submit" name="dir" value="down" aria-label="Move {{$g.Title}} down">{{template "i-chevron-down"}}</button>
+    </form>
+    {{end}}
+    <button class="btn btn-ghost btn-sm px-2 text-muted" type="button" hidden data-group-toggle="{{$g.ID}}" aria-expanded="true" aria-controls="gb-{{$g.ID}}"><span data-label>Collapse</span><span class="sr-only"> {{$g.Title}}</span></button>
     {{if $draft}}
     <details class="group/gdel relative">
       <summary class="btn btn-ghost btn-sm list-none px-2 text-muted hover:text-danger [&::-webkit-details-marker]:hidden" aria-label="Delete the group {{$g.Title}}">{{template "i-trash"}}</summary>
@@ -327,7 +353,9 @@
       </form>
     </details>
     {{end}}
+    </div>
   </div>
+  <div class="flex flex-col gap-3" id="gb-{{$g.ID}}" data-group-body>
   {{if and $g.IsTheory (or $draft $correct) (gt (len .It.Questions) 1)}}
   <form class="flex flex-wrap items-center gap-2 px-1 text-sm" method="post" action="/assessments/{{$id}}/groups/{{$g.ID}}/answer" data-group-answer{{if not $draft}} onsubmit="return confirm('Students can already see this exam. Change how many of this group's questions they answer? Students writing see it when their page next loads, and the scores of students who finished are worked out again.')"{{end}}>
     <label for="ga-{{$g.ID}}">Students answer</label>
@@ -346,11 +374,15 @@
   {{else}}
   <p class="px-1 text-[13px] text-muted">No description.</p>
   {{end}}
-  {{if $draft}}
+  {{if or $draft $correct}}
   <details class="group/gedit px-1" {{if .GF.Error}}open{{end}}>
-    <summary class="btn btn-ghost btn-sm w-fit list-none px-2 text-muted group-open/gedit:hidden [&::-webkit-details-marker]:hidden">{{template "i-edit"}}Edit group<span class="sr-only"> {{$g.Title}}</span></summary>
-    <form class="flex flex-col gap-4 rounded-[10px] border border-line bg-card p-4" method="post" action="/assessments/{{$id}}/groups/{{$g.ID}}">
-      <h3 class="font-medium">Edit group</h3>
+    <summary class="btn btn-ghost btn-sm w-fit list-none px-2 text-muted group-open/gedit:hidden [&::-webkit-details-marker]:hidden">{{template "i-edit"}}{{if $draft}}Edit{{else}}Correct{{end}} group<span class="sr-only"> {{$g.Title}}</span></summary>
+    <form class="flex flex-col gap-4 rounded-[10px] border border-line bg-card p-4" method="post" action="/assessments/{{$id}}/groups/{{$g.ID}}"{{if not $draft}} onsubmit="return confirm('Students can already see this exam. Save this correction to the group?')"{{end}}>
+      <h3 class="font-medium">{{if $draft}}Edit{{else}}Correct{{end}} group</h3>
+      {{if not $draft}}
+      <input type="hidden" name="force" value="1">
+      <p class="text-[13px] text-warn">Students can already see this exam. Students writing see the new name and description when their page next loads.</p>
+      {{end}}
       {{template "g-fields" (dict "ID" $id "F" .GF "P" (printf "g-%s" $g.ID))}}
       <div class="flex justify-end gap-2">
         <a class="btn btn-outline" href="/assessments/{{$id}}#g-{{$g.ID}}" data-close>Cancel</a>
@@ -367,6 +399,7 @@
     {{end}}
   </div>
   {{if $draft}}<a class="btn btn-outline btn-sm w-fit border-dashed" href="/assessments/{{$id}}?group={{$g.ID}}&amp;kind={{$g.Kind}}#new-{{$g.Kind}}">{{template "i-plus"}}Add a question to this group</a>{{end}}
+  </div>
 </div>
 {{end}}
 

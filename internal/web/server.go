@@ -201,6 +201,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /assessments/{id}/questions/{qid}", s.staff(s.updateQuestion))
 	mux.HandleFunc("POST /assessments/{id}/theory-answer", s.staff(s.setTheoryAnswer))
 	mux.HandleFunc("POST /assessments/{id}/groups/{gid}/answer", s.staff(s.setGroupAnswer))
+	mux.HandleFunc("POST /assessments/{id}/groups/{gid}/move", s.staff(s.moveGroup))
 	mux.HandleFunc("POST /assessments/{id}/questions/{qid}/delete", s.staff(s.deleteQuestion))
 	mux.HandleFunc("POST /assessments/{id}/groups", s.staff(s.addGroup))
 	mux.HandleFunc("POST /assessments/{id}/groups/{gid}", s.staff(s.updateGroup))

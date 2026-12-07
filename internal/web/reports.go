@@ -102,6 +102,7 @@ func (s *Server) reportsList(w http.ResponseWriter, r *http.Request, user *auth.
 type questionReport struct {
 	store.Question
 	Number int
+	Group  string // the group's name, if it's in one (numbers restart in groups)
 	Stat   store.QuestionStat
 	// Right is the share who got an objective question right; Average the
 	// average mark as a share of the question's marks (theory).
@@ -133,12 +134,20 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, user *auth.User)
 		return
 	}
 	sm := summarise(a, attempts)
+	groups, err := s.store.Groups(r.Context(), a.ID)
+	if err != nil {
+		s.failErr(w, r, err)
+		return
+	}
+	groupName := map[string]string{}
+	for _, g := range groups {
+		groupName[g.ID] = g.Title
+	}
 	var qs []questionReport
-	shown := map[string]int{} // numbered from 1 in each section, as students saw them
+	numbers := questionNumbers(questions) // as students saw them
 	for _, q := range questions {
 		st := stats[q.ID]
-		shown[q.Kind]++
-		qr := questionReport{Question: q, Number: shown[q.Kind], Stat: st}
+		qr := questionReport{Question: q, Number: numbers[q.ID], Group: groupName[q.GroupID], Stat: st}
 		qr.Right = percent(float64(st.Right), float64(sm.Sat))
 		if st.Marked > 0 {
 			qr.Average = percent(st.MarksSum/float64(st.Marked), q.Marks)
