@@ -15,7 +15,9 @@ Penlumen School.
 
 1. Open an issue first for anything bigger than a small fix, so we can agree
    on the approach.
-2. Branch from `main`.
+2. Branch from `develop`, naming the branch `feature/<short-name>` or
+   `fix/<short-name>`. (`master` is what's released: every push to it that
+   passes the tests goes out to schools.)
 3. Keep the change focused, and add or update tests.
 4. Before pushing:
 
@@ -25,14 +27,16 @@ Penlumen School.
    go test ./...
    ```
 
-5. Open a pull request saying what changed and why.
+5. Open a pull request to `develop` saying what changed and why. Commit
+   messages follow [Conventional Commits](https://www.conventionalcommits.org):
+   `feat: …`, `fix: …`, `docs: …`.
 
 ## Conventions
 
 - **Database changes** need a migration for each database: a new file in
   `internal/db/migrations/postgres` and one in `internal/db/migrations/sqlite`,
   each numbered after the last one in its folder, with `-- +goose Up` and
-  `-- +goose Down` sections. Never edit a migration that's already on `main`.
+  `-- +goose Down` sections. Never edit a migration that's already on `develop`.
 - **Queries** go in `internal/store`, in SQL both databases understand. Pass
   times in as arguments rather than doing date maths in SQL; `store/sql.go`
   lists the few places the two differ. Run the tests on Postgres too

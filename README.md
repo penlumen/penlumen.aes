@@ -16,10 +16,10 @@ student's report card.
 | **Repository** | `penlumen/penlumen.ams` |
 
 Exams works **on its own** (it keeps its own students, staff, classes and
-terms) or **connected to [Penlumen School](../sms)**. When connected, people
+terms) or **connected to [Penlumen School](https://github.com/penlumen/penlumen.sms)**. When connected, people
 sign in through the school portal, Exams copies the school's people and
 classes from it, and sends scores to its report cards.
-[`sms/docs/integrations.md`](../sms/docs/integrations.md) is the contract.
+[`sms/docs/integrations.md`](https://github.com/penlumen/penlumen.sms/blob/master/docs/integrations.md) is the contract.
 
 ---
 
@@ -245,7 +245,7 @@ You need [Go](https://go.dev/dl/) 1.26 or newer.
    The first run makes `.env` (with a `SESSION_SECRET`) and `penlumen_ams.db`.
 
 2. **With Penlumen School (optional):** run it (see
-   [`sms/README.md`](../sms/README.md#running-it-locally)), connect Exams in its
+   [`sms/README.md`](https://github.com/penlumen/penlumen.sms#running-it-locally)), connect Exams in its
    **School Settings › Integrations › Exams** with
    `http://localhost:8080/auth/callback`, and use `http://localhost:5445` as
    the API address on Exams' setup page.
