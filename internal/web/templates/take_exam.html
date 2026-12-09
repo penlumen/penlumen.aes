@@ -54,7 +54,7 @@
           {{$eq := .}}
           {{with .Group}}
           <details class="rounded-[10px] border border-line bg-soft" open data-description>
-            <summary class="cursor-pointer px-4 py-2.5 text-sm font-medium">{{.Title}}<span class="font-normal text-muted"> · {{if eq $eq.Of 1}}for 1 question{{else}}for questions 1–{{$eq.Of}}{{end}}</span>{{if and .Answer (lt .Answer $eq.Of)}}<span class="ml-1 font-semibold text-primary"> · answer any {{.Answer}} of {{$eq.Of}}</span>{{end}}</summary>
+            <summary class="cursor-pointer px-4 py-2.5 text-sm font-medium">{{.Title}}<span class="font-normal text-muted"> · {{if eq $eq.GroupSize 1}}for question {{$eq.GroupFirst}}{{else}}for questions {{$eq.GroupFirst}}–{{$eq.GroupLast}}{{end}}</span>{{if and .Answer (lt .Answer $eq.GroupSize)}}<span class="ml-1 font-semibold text-primary"> · answer any {{.Answer}} of {{$eq.GroupSize}}</span>{{end}}</summary>
             {{with .Description}}<div class="rich max-h-[50vh] overflow-y-auto border-t border-line px-4 py-3 text-[15px] leading-relaxed">{{rich .}}</div>{{end}}
           </details>
           {{end}}

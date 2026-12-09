@@ -132,7 +132,7 @@
           <label class="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-2"><span>Camera, sound and screen monitoring <span class="hint block">Students share their camera, microphone and screen. A short video of the camera and screen is kept only when something looks wrong, and invigilators can watch live (not recorded).</span></span>{{template "switch" (dict "Name" "proctoring" "On" .Form.Proctoring)}}</label>
           <label class="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-2"><span>Require Safe Exam Browser <span class="hint block">Students must use the locked-down SEB browser.</span></span>{{template "switch" (dict "Name" "require_seb" "On" .Form.RequireSEB)}}</label>
         </div>
-        <label class="field" data-seb-keys {{if or (not .Form.RequireSEB) (eq .Form.Format "written")}}hidden{{end}}>SEB Config Keys <span class="hint">Optional, but makes the check secure: copy the Config Key from the SEB Config Tool (one per line). Without one, AMS only checks that the browser says it's SEB.</span>
+        <label class="field" data-seb-keys {{if or (not .Form.RequireSEB) (eq .Form.Format "written")}}hidden{{end}}>SEB Config Keys <span class="hint">Optional, but makes the check secure: copy the Config Key from the SEB Config Tool (one per line). Without one, Exams only checks that the browser says it's SEB.</span>
           <textarea class="input font-mono text-xs" name="seb_keys" rows="3" spellcheck="false" placeholder="64 characters, e.g. 3a9f…">{{.Form.SEBKeys}}</textarea>
           {{template "err" index .Form.Errors "seb_keys"}}
         </label>

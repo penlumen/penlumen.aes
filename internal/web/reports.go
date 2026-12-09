@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"sort"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 // PassMark is the percentage counted as a pass in reports.

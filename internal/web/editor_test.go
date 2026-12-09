@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/auth"
 )
 
 // A 1×1 PNG.

@@ -10,7 +10,7 @@ import (
 
 var kernel32 = syscall.NewLazyDLL("kernel32.dll")
 
-// ownConsole is true when ams.exe has its console window to itself: it was
+// ownConsole is true when aes.exe has its console window to itself: it was
 // double-clicked, not started from a terminal.
 func ownConsole() bool {
 	proc := kernel32.NewProc("GetConsoleProcessList")

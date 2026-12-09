@@ -22,7 +22,9 @@
   // "Answer any N" theory questions: how many count, and the status line.
   var answerAny = parseInt(root.dataset.answerAny || "0", 10);
   var anyStatus = root.querySelector("[data-any-status]");
-  var pendingKey = "ams-pending-" + attempt;
+  var pendingKey = "aes-pending-" + attempt;
+  // Answers saved under the name from before Exams was renamed from AMS.
+  var legacyPendingKey = "ams-pending-" + attempt;
   var current = 0;
   var submitting = false;
 
@@ -126,7 +128,11 @@
   }
 
   function readPending() {
-    try { return JSON.parse(localStorage.getItem(pendingKey) || "{}"); } catch (e) { return {}; }
+    try {
+      var saved = localStorage.getItem(pendingKey) || localStorage.getItem(legacyPendingKey);
+      localStorage.removeItem(legacyPendingKey);
+      return JSON.parse(saved || "{}");
+    } catch (e) { return {}; }
   }
   function writePending(p) {
     try { localStorage.setItem(pendingKey, JSON.stringify(p)); } catch (e) { /* private mode: keep in memory only */ }
@@ -227,7 +233,7 @@
   // remembers when it unloaded; if the exam opens again in the same tab
   // straight away, it was only a reload and that alert is taken back. A
   // closed tab never comes back, so it still counts.
-  var unloadKey = "ams-unloaded-" + attempt;
+  var unloadKey = "aes-unloaded-" + attempt;
   try {
     var unloadedAt = parseInt(sessionStorage.getItem(unloadKey), 10);
     sessionStorage.removeItem(unloadKey);

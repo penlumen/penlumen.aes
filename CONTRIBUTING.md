@@ -40,7 +40,7 @@ Penlumen School.
 - **Queries** go in `internal/store`, in SQL both databases understand. Pass
   times in as arguments rather than doing date maths in SQL; `store/sql.go`
   lists the few places the two differ. Run the tests on Postgres too
-  (`AMS_TEST_DATABASE_URL`, see the README) before opening a pull request.
+  (`AES_TEST_DATABASE_URL`, see the README) before opening a pull request.
 - **Penlumen School owns people and classes.** Store their uuids here, never
   copies of names or contact details beyond what a page needs right now.
 - **Scores sent to Penlumen School** are on the report's scale (out of the

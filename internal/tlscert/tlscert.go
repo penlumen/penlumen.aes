@@ -29,10 +29,12 @@ import (
 )
 
 const (
-	caCertFile     = "ams-ca.crt"
-	caKeyFile      = "ams-ca.key"
-	serverCertFile = "ams-https.crt"
-	serverKeyFile  = "ams-https.key"
+	caCertFile     = "aes-ca.crt"
+	caKeyFile      = "aes-ca.key"
+	serverCertFile = "aes-https.crt"
+	serverKeyFile  = "aes-https.key"
+	// legacyPrefix named the files before Exams was renamed from AMS to AES.
+	legacyPrefix = "ams-"
 	// Leaf certificates are renewed well before they run out.
 	serverLife = 397 * 24 * time.Hour
 	renewAfter = 300 * 24 * time.Hour
@@ -52,6 +54,7 @@ type Files struct {
 // remakes the server certificate when this computer's network addresses
 // change or it nears its end.
 func Ensure(dir string) (Files, error) {
+	renameLegacy(dir)
 	caCert, caKey, caPEM, err := loadOrMakeCA(dir)
 	if err != nil {
 		return Files{}, fmt.Errorf("certificate authority: %w", err)
@@ -68,6 +71,22 @@ func Ensure(dir string) (Files, error) {
 		all = append(all, ip.String())
 	}
 	return Files{Certificate: cert, CAPEM: caPEM, Names: all}, nil
+}
+
+// renameLegacy gives certificates made before the rename (ams-ca.crt, …)
+// their new names, so student computers that already trust the school's
+// authority keep trusting it. A file that already has its new name is left.
+func renameLegacy(dir string) {
+	for _, name := range []string{caCertFile, caKeyFile, serverCertFile, serverKeyFile} {
+		newPath := filepath.Join(dir, name)
+		oldPath := filepath.Join(dir, legacyPrefix+name[len("aes-"):])
+		if _, err := os.Stat(newPath); err == nil {
+			continue
+		}
+		if _, err := os.Stat(oldPath); err == nil {
+			_ = os.Rename(oldPath, newPath)
+		}
+	}
 }
 
 // LocalIPv4 are this computer's network addresses (not loopback), for the
@@ -111,7 +130,7 @@ func loadOrMakeCA(dir string) (*x509.Certificate, *ecdsa.PrivateKey, []byte, err
 	host, _ := os.Hostname()
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial(),
-		Subject:               pkix.Name{CommonName: "Exams (Penlumen AMS) on " + host, Organization: []string{"Penlumen Exams"}},
+		Subject:               pkix.Name{CommonName: "Exams (Penlumen AES) on " + host, Organization: []string{"Penlumen Exams"}},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().AddDate(10, 0, 0),
 		IsCA:                  true,
@@ -176,7 +195,7 @@ func makeServer(dir string, names []string, ips []net.IP, ca *x509.Certificate, 
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber: serial(),
-		Subject:      pkix.Name{CommonName: "Exams (Penlumen AMS)"},
+		Subject:      pkix.Name{CommonName: "Exams (Penlumen AES)"},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().Add(serverLife),
 		KeyUsage:     x509.KeyUsageDigitalSignature,

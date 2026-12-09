@@ -1,4 +1,4 @@
-module github.com/penlumen/penlumen.ams
+module github.com/penlumen/penlumen.aes
 
 go 1.26.0
 

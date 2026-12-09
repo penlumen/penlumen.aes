@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/marking"
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/marking"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 type markingRow struct {

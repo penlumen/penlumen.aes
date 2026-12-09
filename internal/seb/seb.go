@@ -2,11 +2,11 @@
 // locked-down exam browser (https://safeexambrowser.org): full screen, no
 // other apps, no copying, no switching away.
 //
-// SEB adds two headers to every request it makes. AMS checks the Config Key
+// SEB adds two headers to every request it makes. Exams checks the Config Key
 // one: X-SafeExamBrowser-ConfigKeyHash is the SHA-256 (hex) of the full page
 // address followed by the exam's Config Key, which a teacher copies from the
 // SEB Config Tool. An ordinary browser can't produce it. Without a Config
-// Key, AMS can only check that the browser says it is SEB, which a
+// Key, Exams can only check that the browser says it is SEB, which a
 // determined student could fake.
 package seb
 
@@ -98,7 +98,7 @@ func LaunchURL(configURL string) string {
 }
 
 // Config is an exam's SEB settings file (an XML property list, which SEB
-// opens directly). It starts at startURL, signs requests so AMS can check
+// opens directly). It starts at startURL, signs requests so Exams can check
 // them, and lets the student leave from quitURL once they've submitted.
 // Schools can open it in the SEB Config Tool to change more, save it, and
 // paste the Config Key the tool shows into the exam's settings.

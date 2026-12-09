@@ -12,9 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/sms"
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/sms"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 // People in and out of Exams as CSV, one file per tab:

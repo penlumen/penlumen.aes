@@ -8,25 +8,25 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/db"
-	"github.com/penlumen/penlumen.ams/internal/schoolsync"
-	"github.com/penlumen/penlumen.ams/internal/sms"
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/config"
+	"github.com/penlumen/penlumen.aes/internal/db"
+	"github.com/penlumen/penlumen.aes/internal/schoolsync"
+	"github.com/penlumen/penlumen.aes/internal/sms"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 // These tests run the whole app over HTTP against a real database and a fake
 // Penlumen School: a fresh SQLite file per test, or Postgres when
-// AMS_TEST_DATABASE_URL names a database they may wipe:
+// AES_TEST_DATABASE_URL (or the older AMS_TEST_DATABASE_URL) names a database they may wipe:
 //
-//	AMS_TEST_DATABASE_URL=postgres://ams:ams@localhost:5433/penlumen_ams?sslmode=disable go test ./...
+//	AES_TEST_DATABASE_URL=postgres://ams:ams@localhost:5433/penlumen_ams?sslmode=disable go test ./...
 
 const secret = "a-test-secret-that-is-long-enough!"
 
@@ -167,9 +167,9 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	dbURL := os.Getenv("AMS_TEST_DATABASE_URL")
+	dbURL := config.Getenv("AES_TEST_DATABASE_URL")
 	if dbURL == "" {
-		dbURL = "sqlite:" + filepath.Join(t.TempDir(), "penlumen_ams.db")
+		dbURL = "sqlite:" + filepath.Join(t.TempDir(), "penlumen_aes.db")
 	}
 	ctx := context.Background()
 	pool, err := db.Open(ctx, dbURL)
@@ -183,7 +183,7 @@ func newHarness(t *testing.T) *harness {
 	if pool.Dialect == db.Postgres {
 		// Tests share the database: start without earlier tests' assessments
 		// or sign-ins (a recorded sign-in would sign out the test's users).
-		// People added in AMS by earlier tests go too (Penlumen School's are
+		// People added in Exams by earlier tests go too (Penlumen School's are
 		// synced again below).
 		for _, q := range []string{`TRUNCATE assessments CASCADE`, `TRUNCATE sessions`,
 			`DELETE FROM students WHERE source = 'local'`, `DELETE FROM users WHERE source = 'local'`} {
@@ -200,7 +200,7 @@ func newHarness(t *testing.T) *harness {
 
 	h.sessions = auth.NewSessions(secret, false)
 	issuer := school.URL + "/api/v1/oidc"
-	// AMS's copy of the school, as the sync keeps it, plus a teacher from
+	// Exams' copy of the school, as the sync keeps it, plus a teacher from
 	// another school (to check they can't see this one's assessments).
 	client := sms.New(issuer, "pl_ems_test", "x")
 	syncer := schoolsync.New(client, store.New(pool))

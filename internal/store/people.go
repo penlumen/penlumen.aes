@@ -8,11 +8,11 @@ import (
 	"strings"
 )
 
-// AMS's own copy of the school: its staff (the users table), students (the
+// Exams' own copy of the school: its staff (the users table), students (the
 // students table), classes and terms. Rows from Penlumen School (Source
 // "sms") are kept in step by package schoolsync, and Penlumen School wins;
-// rows added in AMS (Source "local") are its own. Either way, everyone can
-// sign in to AMS with a password (staff) or PIN (students) set here, so AMS
+// rows added in Exams (Source "local") are its own. Either way, everyone can
+// sign in to Exams with a password (staff) or PIN (students) set here, so Exams
 // works when Penlumen School is down.
 //
 // Person is either one: pages treat staff and students alike where they can
@@ -156,7 +156,7 @@ func (s *Store) People(ctx context.Context, students bool, classUUID string) ([]
 }
 
 // HasAdminLogin reports whether any active administrator can sign in to
-// AMS with a password (if not, a new install asks for one).
+// Exams with a password (if not, a new install asks for one).
 func (s *Store) HasAdminLogin(ctx context.Context) (bool, error) {
 	var ok bool
 	err := s.c().row(ctx, `SELECT EXISTS (SELECT 1 FROM users
@@ -178,7 +178,7 @@ func uniqueErr(err error) error {
 	return err
 }
 
-// AddPerson adds someone in AMS (Source local) and returns their uuid.
+// AddPerson adds someone in Exams (Source local) and returns their uuid.
 func (s *Store) AddPerson(ctx context.Context, p Person, secretHash string) (string, error) {
 	p.UUID = newID()
 	var err error
@@ -197,7 +197,7 @@ func (s *Store) AddPerson(ctx context.Context, p Person, secretHash string) (str
 	return p.UUID, uniqueErr(err)
 }
 
-// UpdatePerson saves changes to someone added in AMS. People from Penlumen
+// UpdatePerson saves changes to someone added in Exams. People from Penlumen
 // School are changed there. A student stays a student, and staff stay staff.
 func (s *Store) UpdatePerson(ctx context.Context, p Person) error {
 	var n int64
@@ -223,7 +223,7 @@ func (s *Store) UpdatePerson(ctx context.Context, p Person) error {
 	return nil
 }
 
-// RemovePerson deletes someone added in AMS. A student's exam attempts stay
+// RemovePerson deletes someone added in Exams. A student's exam attempts stay
 // (with their name), so marks and reports aren't lost.
 func (s *Store) RemovePerson(ctx context.Context, uuid string) error {
 	var removed int64
@@ -240,7 +240,7 @@ func (s *Store) RemovePerson(ctx context.Context, uuid string) error {
 	return nil
 }
 
-// SetPassword sets (or with "" clears) someone's AMS password or PIN hash.
+// SetPassword sets (or with "" clears) someone's Exams password or PIN hash.
 func (s *Store) SetPassword(ctx context.Context, uuid, hash string) error {
 	var changed int64
 	for _, t := range []string{"users", "students"} {
@@ -259,8 +259,8 @@ func (s *Store) SetPassword(ctx context.Context, uuid, hash string) error {
 
 // ---------- From Penlumen School ----------
 
-// SyncPerson saves someone from Penlumen School, keeping their AMS password
-// or PIN. Someone added in AMS with the same email or reg number (while
+// SyncPerson saves someone from Penlumen School, keeping their Exams password
+// or PIN. Someone added in Exams with the same email or reg number (while
 // Penlumen School was down, say) becomes this person: their attempts move to
 // Penlumen School's uuid and their password or PIN is kept.
 func (s *Store) SyncPerson(ctx context.Context, p Person) error {
@@ -442,7 +442,7 @@ func (s *Store) SaveClass(ctx context.Context, cl Class) (string, error) {
 	return cl.UUID, nil
 }
 
-// RemoveClass deletes a class added in AMS that has no students.
+// RemoveClass deletes a class added in Exams that has no students.
 func (s *Store) RemoveClass(ctx context.Context, uuid string) error {
 	var students int
 	if err := s.c().row(ctx, `SELECT count(*) FROM students WHERE class_uuid = $1`, uuid).Scan(&students); err != nil {
@@ -492,7 +492,7 @@ func (s *Store) SaveTerm(ctx context.Context, t Term) (string, error) {
 	return t.UUID, tx.Commit()
 }
 
-// RemoveTerm deletes a term added in AMS that no assessment uses.
+// RemoveTerm deletes a term added in Exams that no assessment uses.
 func (s *Store) RemoveTerm(ctx context.Context, uuid string) error {
 	var used int
 	if err := s.c().row(ctx, `SELECT count(*) FROM assessments WHERE calendar_uuid = $1`, uuid).Scan(&used); err != nil {
@@ -578,7 +578,7 @@ func (s *Store) MoveSchool(ctx context.Context, from, to string) error {
 	return err
 }
 
-// MoveBranch moves AMS's own classes, terms and assessments from one
+// MoveBranch moves Exams' own classes, terms and assessments from one
 // branch to another (the stand-alone branch to Penlumen School's).
 func (s *Store) MoveBranch(ctx context.Context, from, to string) error {
 	for _, q := range []string{

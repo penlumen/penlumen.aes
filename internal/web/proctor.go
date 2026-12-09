@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 // KeepEvidence is how long photos, sound clips and alerts are kept after an exam closes.

@@ -190,7 +190,8 @@
   // Groups fold away to their name, and stay folded on this computer
   // (a group with a form showing a problem stays open).
   document.querySelectorAll("[data-group-toggle]").forEach(function (b) {
-    var key = "ams-group-folded-" + b.dataset.groupToggle;
+    var key = "aes-group-folded-" + b.dataset.groupToggle;
+    var legacyKey = "ams-group-folded-" + b.dataset.groupToggle; // before the rename from AMS
     var body = document.getElementById(b.getAttribute("aria-controls"));
     function set(folded) {
       body.hidden = folded;
@@ -199,7 +200,10 @@
       try { if (folded) localStorage.setItem(key, "1"); else localStorage.removeItem(key); } catch (e) {}
     }
     var folded = false;
-    try { folded = localStorage.getItem(key) === "1"; } catch (e) {}
+    try {
+      folded = localStorage.getItem(key) === "1" || localStorage.getItem(legacyKey) === "1";
+      localStorage.removeItem(legacyKey);
+    } catch (e) {}
     if (body.querySelector("details[open] form, [role=alert]") || location.hash === "#" + body.parentElement.id) folded = false;
     b.hidden = false;
     set(folded);

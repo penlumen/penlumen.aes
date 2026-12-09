@@ -14,5 +14,5 @@ func relaunch() error {
 	if err != nil {
 		return err
 	}
-	return syscall.Exec(exe, os.Args, append(os.Environ(), "AMS_UPDATED=1"))
+	return syscall.Exec(exe, os.Args, append(os.Environ(), "AES_UPDATED=1"))
 }

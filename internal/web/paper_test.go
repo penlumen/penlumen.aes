@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/auth"
 )
 
 // pngPage is a tiny PNG, standing in for a photo of a marked page.

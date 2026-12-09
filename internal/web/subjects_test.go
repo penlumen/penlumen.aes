@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/auth"
 )
 
 // Teachers (academic staff) set assessments only for the subjects assigned

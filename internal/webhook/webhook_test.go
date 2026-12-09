@@ -28,7 +28,7 @@ func TestClassChangeClearsClasses(t *testing.T) {
 	h := &Handler{Secret: "whsec", Cache: cache, Now: func() time.Time { return now }}
 	body := `{"event":"class.updated","data":{"uuid":"c1","subjects":["Mathematics"]}}`
 
-	req := httptest.NewRequest(http.MethodPost, "/webhooks/ams", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/webhooks/aes", strings.NewReader(body))
 	req.Header.Set("X-Penlumen-Signature", sign("whsec", now, body))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -52,7 +52,7 @@ func TestBadSignaturesAreRefused(t *testing.T) {
 	} {
 		cache := &forgot{}
 		h := &Handler{Secret: "whsec", Cache: cache, Now: func() time.Time { return now }}
-		req := httptest.NewRequest(http.MethodPost, "/webhooks/ams", strings.NewReader(body))
+		req := httptest.NewRequest(http.MethodPost, "/webhooks/aes", strings.NewReader(body))
 		req.Header.Set("X-Penlumen-Signature", header)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)

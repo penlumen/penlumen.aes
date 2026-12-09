@@ -22,7 +22,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 // Header is the first row of every file.

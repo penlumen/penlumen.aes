@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/db"
+	"github.com/penlumen/penlumen.aes/internal/db"
 )
 
 // Progress is one attempt as the live monitor shows it.

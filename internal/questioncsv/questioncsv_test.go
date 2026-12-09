@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 func TestRead(t *testing.T) {

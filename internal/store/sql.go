@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/db"
+	"github.com/penlumen/penlumen.aes/internal/db"
 )
 
 // Queries are written once, in SQL both databases understand, with $1-style

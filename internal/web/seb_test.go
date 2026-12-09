@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/seb"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/seb"
 )
 
 const sebKey = "4f8c2a91d03b7e65a1c9f2e48b07d3a6c5e19f80b2d4a7c63e9f1b05d8a2c47e"

@@ -55,7 +55,7 @@ type Auth struct {
 	sessions                                    *Sessions
 
 	// OnSignIn runs after a sign-in through Penlumen School, before the
-	// session starts: AMS records the person, and can refuse them.
+	// session starts: Exams records the person, and can refuse them.
 	OnSignIn func(ctx context.Context, user *User) error
 	// OnSession records each new session (person and SID), ending any
 	// earlier one.
@@ -68,7 +68,7 @@ type Auth struct {
 // PortalEnabled is true when Penlumen School sign-in is set up.
 func (a *Auth) PortalEnabled() bool { return a.issuer != "" && a.clientID != "" }
 
-// SignIn starts a session for someone who signed in with an AMS password
+// SignIn starts a session for someone who signed in with an Exams password
 // or PIN.
 func (a *Auth) SignIn(ctx context.Context, w http.ResponseWriter, user User) error {
 	return a.startSession(ctx, w, user)

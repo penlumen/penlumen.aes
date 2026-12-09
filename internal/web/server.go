@@ -17,14 +17,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/db"
-	"github.com/penlumen/penlumen.ams/internal/directory"
-	"github.com/penlumen/penlumen.ams/internal/richtext"
-	"github.com/penlumen/penlumen.ams/internal/schoolsync"
-	"github.com/penlumen/penlumen.ams/internal/sms"
-	"github.com/penlumen/penlumen.ams/internal/store"
-	"github.com/penlumen/penlumen.ams/internal/webhook"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/db"
+	"github.com/penlumen/penlumen.aes/internal/directory"
+	"github.com/penlumen/penlumen.aes/internal/richtext"
+	"github.com/penlumen/penlumen.aes/internal/schoolsync"
+	"github.com/penlumen/penlumen.aes/internal/sms"
+	"github.com/penlumen/penlumen.aes/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/webhook"
 )
 
 //go:embed templates/*.html
@@ -36,8 +36,8 @@ var staticFS embed.FS
 type Options struct {
 	DB   *db.DB
 	Auth *auth.Auth
-	// School is Penlumen School's API, and Sync keeps AMS's copy of the
-	// school in step with it. Both nil when AMS runs on its own.
+	// School is Penlumen School's API, and Sync keeps Exams' copy of the
+	// school in step with it. Both nil when Exams runs on its own.
 	School  *sms.Client
 	Sync    *schoolsync.Syncer
 	BaseURL string
@@ -143,9 +143,12 @@ func (s *Server) Routes() http.Handler {
 	// Exams' certificate, for student computers to trust its https:// address.
 	mux.HandleFunc("GET /certificate", s.certificatePage)
 	mux.HandleFunc("GET /certificate/exams-ca.crt", s.certificateFile)
+	mux.Handle("POST /webhooks/aes", s.hooks)
+	// The address before Exams was renamed from AMS to AES: schools set it as
+	// their webhook in Penlumen School, so it keeps working.
 	mux.Handle("POST /webhooks/ams", s.hooks)
 
-	// Signing in: an AMS password (staff) or PIN (students), or through
+	// Signing in: an Exams password (staff) or PIN (students), or through
 	// Penlumen School when it's set up. A new stand-alone install asks for
 	// its first administrator.
 	mux.HandleFunc("GET /login", s.loginPage)

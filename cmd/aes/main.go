@@ -1,7 +1,7 @@
-// Command ams runs the Penlumen Assessment Management System: tests, CA and
+// Command aes runs Exams, the Penlumen Assessment and Exam System (AES): tests, CA and
 // exams for schools that use Penlumen School, or on its own.
 //
-// A school can just double-click ams.exe: it creates its settings file next
+// A school can just double-click aes.exe: it creates its settings file next
 // to itself, opens the browser at the setup page, and runs until its window
 // is closed.
 package main
@@ -22,15 +22,15 @@ import (
 	"time"
 	_ "time/tzdata" // time zones even on systems without them (Windows, distroless)
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/config"
-	"github.com/penlumen/penlumen.ams/internal/db"
-	"github.com/penlumen/penlumen.ams/internal/schoolsync"
-	"github.com/penlumen/penlumen.ams/internal/sms"
-	"github.com/penlumen/penlumen.ams/internal/store"
-	"github.com/penlumen/penlumen.ams/internal/tlscert"
-	"github.com/penlumen/penlumen.ams/internal/update"
-	"github.com/penlumen/penlumen.ams/internal/web"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/config"
+	"github.com/penlumen/penlumen.aes/internal/db"
+	"github.com/penlumen/penlumen.aes/internal/schoolsync"
+	"github.com/penlumen/penlumen.aes/internal/sms"
+	"github.com/penlumen/penlumen.aes/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/tlscert"
+	"github.com/penlumen/penlumen.aes/internal/update"
+	"github.com/penlumen/penlumen.aes/internal/web"
 )
 
 // errRestart asks main to start again with the settings just saved.
@@ -50,7 +50,7 @@ func main() {
 	setConsoleTitle("Exams " + version)
 	update.CleanUp() // the program an update replaced, if any
 
-	first := os.Getenv("AMS_UPDATED") == ""
+	first := config.Getenv("AES_UPDATED") == "" // AMS_UPDATED from an older program that installed this one
 	for {
 		err := run(ctx, first)
 		first = false
@@ -67,7 +67,7 @@ func main() {
 			return
 		}
 		if err != nil {
-			slog.Error("ams stopped", "error", err)
+			slog.Error("exams stopped", "error", err)
 			if ownConsole() {
 				// Double-clicked: keep the window open so the message can be read.
 				fmt.Fprintf(os.Stderr, "\n  Exams couldn't start: %v\n\n  Press Enter to close this window.", err)
@@ -102,10 +102,10 @@ func run(ctx context.Context, first bool) error {
 	}
 
 	sessions := auth.NewSessions(cfg.SessionSecret, cfg.SecureCookies())
-	// Penlumen School is optional. With it, AMS keeps a copy of its people,
+	// Penlumen School is optional. With it, Exams keeps a copy of its people,
 	// classes and terms (synced now, every few minutes and on its webhooks)
-	// and offers "Sign in with your school portal"; without it, AMS has its
-	// own. Either way AMS works when Penlumen School is down.
+	// and offers "Sign in with your school portal"; without it, Exams has its
+	// own. Either way Exams works when Penlumen School is down.
 	var school *sms.Client
 	var syncer *schoolsync.Syncer
 	issuer := ""
@@ -187,12 +187,12 @@ func run(ctx context.Context, first bool) error {
 	srv := newServer(app.ToHTTPS(routes))
 	listener, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
-		return fmt.Errorf("can't listen on %s (is Exams already running, or is another program using that port? Change AMS_ADDR in %s): %w", cfg.Addr, cfg.File, err)
+		return fmt.Errorf("can't listen on %s (is Exams already running, or is another program using that port? Change AES_ADDR in %s): %w", cfg.Addr, cfg.File, err)
 	}
 
 	errs := make(chan error, 2)
 	go func() { errs <- srv.Serve(listener) }()
-	slog.Info("ams listening", "addr", cfg.Addr, "url", cfg.BaseURL)
+	slog.Info("exams listening", "addr", cfg.Addr, "url", cfg.BaseURL)
 
 	var tlsSrv *http.Server
 	if certs != nil {
@@ -204,12 +204,12 @@ func run(ctx context.Context, first bool) error {
 			tlsSrv = newServer(routes)
 			tlsSrv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{certs.Certificate}, MinVersion: tls.VersionTLS12}
 			go func() { errs <- tlsSrv.Serve(tls.NewListener(tlsListener, tlsSrv.TLSConfig)) }()
-			slog.Info("ams https listening", "addr", cfg.HTTPSAddr, "names", certs.Names)
+			slog.Info("exams https listening", "addr", cfg.HTTPSAddr, "names", certs.Names)
 		}
 	}
 	local := localURL(cfg.Addr)
 	banner(cfg, local, httpsPort)
-	if first && ownConsole() && os.Getenv("AMS_OPEN_BROWSER") != "0" {
+	if first && ownConsole() && config.Getenv("AES_OPEN_BROWSER") != "0" {
 		openBrowser(local)
 	}
 

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/auth"
 )
 
 // A tiny JPEG header is enough for the server, which only checks the type.

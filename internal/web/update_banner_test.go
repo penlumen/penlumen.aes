@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/db"
-	"github.com/penlumen/penlumen.ams/internal/update"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/db"
+	"github.com/penlumen/penlumen.aes/internal/update"
 )
 
 // Administrators see a banner in the sidebar when a newer Exams is out.
 func TestUpdateBanner(t *testing.T) {
 	ctx := context.Background()
-	pool, err := db.Open(ctx, "sqlite:"+filepath.Join(t.TempDir(), "penlumen_ams.db"))
+	pool, err := db.Open(ctx, "sqlite:"+filepath.Join(t.TempDir(), "penlumen_aes.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

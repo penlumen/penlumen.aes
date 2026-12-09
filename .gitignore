@@ -13,6 +13,11 @@ coverage.*
 *.db-wal
 # Exams' own https:// certificates and their private keys (made on first
 # run, next to .env). Never commit them.
+aes-ca.crt
+aes-ca.key
+aes-https.crt
+aes-https.key
+# Their names from before the rename from AMS to AES.
 ams-ca.crt
 ams-ca.key
 ams-https.crt

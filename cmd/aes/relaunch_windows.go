@@ -15,7 +15,7 @@ func relaunch() error {
 		return err
 	}
 	cmd := exec.Command(exe, os.Args[1:]...)
-	cmd.Env = append(os.Environ(), "AMS_UPDATED=1")
+	cmd.Env = append(os.Environ(), "AES_UPDATED=1")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Start()
 }

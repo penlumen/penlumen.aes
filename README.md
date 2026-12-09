@@ -1,4 +1,4 @@
-# Penlumen Exams (AMS)
+# Penlumen Exams (AES)
 
 The **Assessment Management System**: tests, continuous assessment (CA) and
 exams. Students sit computer-based tests, objective questions mark
@@ -11,9 +11,9 @@ student's report card.
 | **Framework** | Go's standard library (`net/http`, `html/template`) |
 | **Database** | SQLite (one file, nothing to install) or PostgreSQL |
 | **Pages** | Server-rendered with Tailwind, and small browser scripts |
-| **Runs as** | One program: `ams.exe` on Windows, `ams` on Linux, or a Docker image |
+| **Runs as** | One program: `aes.exe` on Windows, `aes` on Linux, or a Docker image |
 | **Status** | In use |
-| **Repository** | `penlumen/penlumen.ams` |
+| **Repository** | `penlumen/penlumen.aes` |
 
 Exams works **on its own** (it keeps its own students, staff, classes and
 terms) or **connected to [Penlumen School](https://github.com/penlumen/penlumen.sms)**. When connected, people
@@ -93,12 +93,12 @@ Linux server with an address such as `exams.school.ng`, behind a reverse
 proxy that does HTTPS (Caddy, Nginx or a cloud load balancer).
 
 1. **Download Exams** from the
-   [latest release](https://github.com/penlumen/penlumen.ams/releases/latest)
-   (`ams-linux-amd64` or `ams-linux-arm64`) and install it as a service:
+   [latest release](https://github.com/penlumen/penlumen.aes/releases/latest)
+   (`aes-linux-amd64` or `aes-linux-arm64`) and install it as a service:
 
    ```bash
    sudo mkdir -p /opt/exams
-   sudo mv ams-linux-amd64 /opt/exams/ams && sudo chmod +x /opt/exams/ams
+   sudo mv aes-linux-amd64 /opt/exams/aes && sudo chmod +x /opt/exams/aes
    sudo useradd --system --home /opt/exams exams && sudo chown -R exams /opt/exams
    ```
 
@@ -112,7 +112,7 @@ proxy that does HTTPS (Caddy, Nginx or a cloud load balancer).
    [Service]
    User=exams
    WorkingDirectory=/opt/exams
-   ExecStart=/opt/exams/ams
+   ExecStart=/opt/exams/aes
    Restart=always
 
    [Install]
@@ -123,9 +123,9 @@ proxy that does HTTPS (Caddy, Nginx or a cloud load balancer).
    see [Settings](#settings)):
 
    ```
-   AMS_BASE_URL=https://exams.school.ng
-   AMS_HTTPS_ADDR=off
-   AMS_ADDR=127.0.0.1:8080
+   AES_BASE_URL=https://exams.school.ng
+   AES_HTTPS_ADDR=off
+   AES_ADDR=127.0.0.1:8080
    ```
 
 3. **Start it** and follow the logs:
@@ -154,11 +154,11 @@ environment, and `SESSION_SECRET` must be set (there's no settings file in
 the container).
 
 ```bash
-git clone https://github.com/penlumen/penlumen.ams.git && cd penlumen.ams
+git clone https://github.com/penlumen/penlumen.aes.git && cd penlumen.aes
 cat > .env <<'EOF'
 SESSION_SECRET=<a long random string: openssl rand -base64 48>
-AMS_BASE_URL=https://exams.school.ng
-AMS_HTTPS_ADDR=off
+AES_BASE_URL=https://exams.school.ng
+AES_HTTPS_ADDR=off
 EOF
 docker compose --profile app up -d --build
 ```
@@ -171,7 +171,7 @@ This runs Postgres and Exams on port 8080. For a managed database set
 - **Updates:** with the binary, **Settings › Updates** (the `exams` user owns
   the folder, so Exams can replace itself). With Docker:
   `git pull && docker compose --profile app up -d --build`.
-- **Backups:** SQLite: stop Exams and copy `penlumen_ams.db` and `.env`.
+- **Backups:** SQLite: stop Exams and copy `penlumen_aes.db` and `.env`.
   Postgres: `pg_dump`.
 - **Logs:** `journalctl -u exams` or `docker compose logs -f app`.
 
@@ -184,12 +184,12 @@ in their browser over the school's network, and nothing is installed on
 them.
 
 1. **Download Exams** from the
-   [latest release](https://github.com/penlumen/penlumen.ams/releases/latest):
-   `ams-windows-amd64.exe` for Windows (or `ams-linux-amd64`). `SHA256SUMS`
+   [latest release](https://github.com/penlumen/penlumen.aes/releases/latest):
+   `aes-windows-amd64.exe` for Windows (or `aes-linux-amd64`). `SHA256SUMS`
    is there to check it.
 
 2. **Give it a folder,** such as `C:\Exams`. Exams keeps its settings
-   (`.env`), database (`penlumen_ams.db`) and certificates there.
+   (`.env`), database (`penlumen_aes.db`) and certificates there.
 
 3. **Start it** with a double-click. A window says Exams is running and the
    browser opens at http://localhost:8080. Closing the window stops Exams.
@@ -221,11 +221,11 @@ them.
 
 - **Power:** plug it in and turn off sleep (**Settings › System › Power ›
   Screen and sleep › Never**).
-- **Start with Windows:** put a shortcut to `ams.exe` in `shell:startup`
+- **Start with Windows:** put a shortcut to `aes.exe` in `shell:startup`
   (Win+R, type `shell:startup`).
-- **Backups:** every day, stop Exams, copy `penlumen_ams.db` and `.env` to a
-  USB drive or cloud folder, and start it again. Keep `ams-ca.crt` and
-  `ams-ca.key` too, or student computers will need the certificate again.
+- **Backups:** every day, stop Exams, copy `penlumen_aes.db` and `.env` to a
+  USB drive or cloud folder, and start it again. Keep `aes-ca.crt` and
+  `aes-ca.key` too, or student computers will need the certificate again.
 - **Updates:** **Settings › Updates** checks at start-up and every 6 hours.
   **Update now and restart** keeps settings and data. Update between exams.
 
@@ -238,11 +238,11 @@ You need [Go](https://go.dev/dl/) 1.26 or newer.
 1. **Get the code and start it.**
 
    ```bash
-   git clone https://github.com/penlumen/penlumen.ams.git && cd penlumen.ams
-   go run ./cmd/ams
+   git clone https://github.com/penlumen/penlumen.aes.git && cd penlumen.aes
+   go run ./cmd/aes
    ```
 
-   The first run makes `.env` (with a `SESSION_SECRET`) and `penlumen_ams.db`.
+   The first run makes `.env` (with a `SESSION_SECRET`) and `penlumen_aes.db`.
 
 2. **With Penlumen School (optional):** run it (see
    [`sms/README.md`](https://github.com/penlumen/penlumen.sms#running-it-locally)), connect Exams in its
@@ -254,7 +254,7 @@ You need [Go](https://go.dev/dl/) 1.26 or newer.
 
    ```bash
    docker compose up -d db
-   DATABASE_URL=postgres://ams:ams@localhost:5433/penlumen_ams?sslmode=disable go run ./cmd/ams
+   DATABASE_URL=postgres://ams:ams@localhost:5433/penlumen_ams?sslmode=disable go run ./cmd/aes
    ```
 
 Open http://localhost:8080.
@@ -270,16 +270,23 @@ environment variables show there as read-only.
 
 | Setting | Default | What it is |
 |---|---|---|
-| `AMS_ADDR` | `:8080` | Where plain `http://` listens |
-| `AMS_HTTPS_ADDR` | `:8443` | Where Exams' own `https://` listens; `off` behind a proxy |
-| `AMS_BASE_URL` | `http://localhost:8080` | The address people use (sign-in redirects, links, SEB files) |
-| `AMS_TIMEZONE` | `Africa/Lagos` | The school's time zone, for exam times |
+| `AES_ADDR` | `:8080` | Where plain `http://` listens |
+| `AES_HTTPS_ADDR` | `:8443` | Where Exams' own `https://` listens; `off` behind a proxy |
+| `AES_BASE_URL` | `http://localhost:8080` | The address people use (sign-in redirects, links, SEB files) |
+| `AES_TIMEZONE` | `Africa/Lagos` | The school's time zone, for exam times |
 | `SESSION_SECRET` | made on first run | Signs sign-in cookies. Keep it secret; changing it signs everyone out |
-| `DATABASE_URL` | `sqlite:penlumen_ams.db` | A SQLite file, or a `postgres://` address |
+| `DATABASE_URL` | `sqlite:penlumen_aes.db` | A SQLite file, or a `postgres://` address |
 | `SMS_ISSUER` | | Penlumen School's sign-in issuer: its `API_PUBLIC_URL` + `/api/v1/oidc` |
 | `SMS_CLIENT_ID`, `SMS_CLIENT_SECRET` | | From **School Settings › Integrations › Exams**. Empty: Exams runs on its own |
 | `SMS_WEBHOOK_SECRET` | | Checks Penlumen School's webhooks (optional) |
 | `SMS_PORTAL_URL` | | The school portal's address, linked from Exams |
+
+Exams was called AMS until December 2026. Settings named `AMS_*` (in `.env` or the
+environment) still work, and saving from **Settings** renames them to `AES_*`. A
+database or certificates from then (`penlumen_ams.db`, `ams-ca.crt`, …) are
+kept and used: certificates get their new names on the next start, so student
+computers don't need them again. Older versions still update themselves from
+**Settings › Updates**.
 
 ---
 
@@ -289,7 +296,7 @@ Connecting Penlumen School:
 
 1. In Penlumen School, as an administrator, open **School Settings ›
    Integrations › Exams**.
-2. Add `<AMS_BASE_URL>/auth/callback` as a redirect URI, create a client
+2. Add `<AES_BASE_URL>/auth/callback` as a redirect URI, create a client
    secret and switch the app on.
 3. In Exams, enter the API address, client ID and secret on the setup page or
    under **Settings › Penlumen School**, and press **Test connection**.
@@ -355,7 +362,7 @@ on the **People** page (or import CSV), and scores export as CSV.
 
 | Folder | What's in it |
 |---|---|
-| `cmd/ams` | The program: start-up, the Windows window, restarts and self-update |
+| `cmd/aes` | The program: start-up, the Windows window, restarts and self-update |
 | `internal/config` | Settings from the environment and `.env` |
 | `internal/db` | Opening SQLite or Postgres, and migrations (`migrations/sqlite`, `migrations/postgres`) |
 | `internal/auth` | Signing in through Penlumen School, and session cookies |
@@ -375,19 +382,19 @@ on the **People** page (or import CSV), and scores export as CSV.
 
 | Command | What it does |
 |---|---|
-| `go run ./cmd/ams` | Runs Exams on http://localhost:8080 |
+| `go run ./cmd/aes` | Runs Exams on http://localhost:8080 |
 | `go test ./...` | All tests (end-to-end ones on a fresh SQLite file each) |
 | `gofmt -l .` | Lists files that need formatting (CI fails on any) |
 | `go vet ./...` | Static checks |
 | `docker compose up -d db` | Postgres on port 5433 |
-| `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=dev" -o ams.exe ./cmd/ams` | Builds the program as releases do (a `dev` build doesn't update itself) |
+| `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=dev" -o aes.exe ./cmd/aes` | Builds the program as releases do (a `dev` build doesn't update itself) |
 
 The end-to-end tests in `internal/web` run the whole app against a fake
 Penlumen School. To run them on Postgres too, use a database they may wipe,
 never a real one:
 
 ```bash
-AMS_TEST_DATABASE_URL=postgres://ams:ams@localhost:5433/penlumen_ams?sslmode=disable go test ./...
+AES_TEST_DATABASE_URL=postgres://ams:ams@localhost:5433/penlumen_ams?sslmode=disable go test ./...
 ```
 
 **CI and releases:** every push runs formatting, `go vet` and the tests on

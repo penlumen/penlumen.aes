@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/auth"
 )
 
 // upload posts a CSV as the "file" field, plus any other fields.

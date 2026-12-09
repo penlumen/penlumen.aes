@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/richtext"
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/richtext"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 // Question groups: a name and a description (a passage to read, instructions,
@@ -70,8 +70,9 @@ func builderItems(questions []store.Question, groups []store.Group, kind string)
 		entries = append(entries, entry{q.Position, builderItem{Question: &bq}})
 	}
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].pos < entries[j].pos })
-	// Numbered as students see them: questions outside groups from 1, and
-	// each group's from 1 again.
+	// Numbered as students see them: objective straight through from 1,
+	// groups included; theory's questions outside groups from 1, and each
+	// theory group's from 1 again.
 	out := make([]builderItem, len(entries))
 	n := 0
 	for i, e := range entries {
@@ -80,10 +81,19 @@ func builderItems(questions []store.Question, groups []store.Group, kind string)
 			n++
 			it.Question.N = n
 		}
-		for k := range it.Questions {
-			it.Questions[k].N = k + 1
+		if kind == "objective" {
+			for k := range it.Questions {
+				n++
+				it.Questions[k].N = n
+			}
+		} else {
+			for k := range it.Questions {
+				it.Questions[k].N = k + 1
+			}
 		}
-		it.First, it.Last = 1, len(it.Questions)
+		if len(it.Questions) > 0 {
+			it.First, it.Last = it.Questions[0].N, it.Questions[len(it.Questions)-1].N
+		}
 		out[i] = it
 	}
 	return out
@@ -249,13 +259,14 @@ func (s *Server) setGroupAnswer(w http.ResponseWriter, r *http.Request, user *au
 }
 
 // questionNumbers numbers questions as students see them, given in their
-// order: each section counts its questions outside groups from 1, and each
-// group counts its own questions from 1 again.
+// order: the objective section counts all its questions from 1, groups
+// included; the theory section counts its questions outside groups from 1,
+// and each theory group counts its own from 1 again.
 func questionNumbers(questions []store.Question) map[string]int {
 	out := map[string]int{}
 	loose, inGroup := map[string]int{}, map[string]int{}
 	for _, q := range questions {
-		if q.GroupID != "" {
+		if q.GroupID != "" && q.IsTheory() {
 			inGroup[q.GroupID]++
 			out[q.ID] = inGroup[q.GroupID]
 		} else {

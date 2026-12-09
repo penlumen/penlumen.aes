@@ -1,12 +1,12 @@
-// Package schoolsync copies the school from Penlumen School into AMS's own
+// Package schoolsync copies the school from Penlumen School into Exams' own
 // database: the school (name, theme, branches), classes, terms, students and
 // staff. It runs on start, every Interval, and straight away when Penlumen
 // School's webhooks say something changed. When Penlumen School can't be
-// reached, AMS keeps working from the last copy.
+// reached, Exams keeps working from the last copy.
 //
 // Penlumen School wins for its own people: their names, classes and roles
 // are overwritten, and people removed there can no longer sign in. Their
-// AMS password or PIN is never touched, and people added in AMS are left
+// Exams password or PIN is never touched, and people added in Exams are left
 // alone (or merged, when Penlumen School later has the same person).
 package schoolsync
 
@@ -18,9 +18,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/directory"
-	"github.com/penlumen/penlumen.ams/internal/sms"
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/directory"
+	"github.com/penlumen/penlumen.aes/internal/sms"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 // Interval is how often to sync without a webhook.
@@ -106,7 +106,7 @@ func (s *Syncer) SyncAndRecord(ctx context.Context) error {
 }
 
 // Sync copies everything once. Nothing is removed unless the whole read
-// worked, so a failure halfway never empties AMS.
+// worked, so a failure halfway never empties Exams.
 func (s *Syncer) Sync(ctx context.Context) error {
 	school, err := s.src.School(ctx)
 	if err != nil {
@@ -218,5 +218,5 @@ func (s *Syncer) saveSchool(ctx context.Context, school sms.School) error {
 	return s.store.SetSetting(ctx, directory.SchoolKey, school)
 }
 
-// StandaloneSlug marks a school set up in AMS without Penlumen School.
+// StandaloneSlug marks a school set up in Exams without Penlumen School.
 const StandaloneSlug = "ams-standalone"

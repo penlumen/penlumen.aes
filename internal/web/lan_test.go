@@ -9,7 +9,7 @@ import (
 )
 
 // Exams opened by the school server's network address instead of
-// AMS_BASE_URL: its own forms work there, other sites' still don't.
+// AES_BASE_URL: its own forms work there, other sites' still don't.
 func TestOpenedByNetworkAddress(t *testing.T) {
 	h := newHarness(t)
 	post := func(host, origin string) int {

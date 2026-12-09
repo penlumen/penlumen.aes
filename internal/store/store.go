@@ -10,7 +10,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/db"
+	"github.com/penlumen/penlumen.aes/internal/db"
 )
 
 var (

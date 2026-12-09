@@ -8,6 +8,7 @@
 package update
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -25,17 +26,18 @@ import (
 )
 
 // Repo is where releases are published.
-const Repo = "penlumen/penlumen.ams"
+const Repo = "penlumen/penlumen.aes"
 
 // maxDownload is the largest program accepted.
 const maxDownload = 200 << 20
 
-// API is GitHub's API; tests (and AMS_UPDATE_API, for trying an update
-// against a local copy) point it elsewhere.
+// API is GitHub's API; tests (and AES_UPDATE_API, or the older
+// AMS_UPDATE_API, for trying an update against a local copy) point it
+// elsewhere.
 var API = "https://api.github.com"
 
 func init() {
-	if v := os.Getenv("AMS_UPDATE_API"); v != "" {
+	if v := cmp.Or(os.Getenv("AES_UPDATE_API"), os.Getenv("AMS_UPDATE_API")); v != "" {
 		API = strings.TrimRight(v, "/")
 	}
 }
@@ -53,9 +55,12 @@ type Release struct {
 	name      string    // this system's file name
 }
 
-// AssetName is the release file for this system, e.g. ams-windows-amd64.exe.
+// AssetName is the release file for this system, e.g. aes-windows-amd64.exe.
+// Releases also carry the same builds under their old names
+// (ams-windows-amd64.exe, …) so programs from before the rename from AMS
+// to AES can still update themselves.
 func AssetName() string {
-	name := "ams-" + runtime.GOOS + "-" + runtime.GOARCH
+	name := "aes-" + runtime.GOOS + "-" + runtime.GOARCH
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}

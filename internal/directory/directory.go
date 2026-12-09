@@ -1,16 +1,16 @@
 // Package directory is what pages read about the school: the school and its
 // theme and branches, classes with their subjects, terms, and a class's
-// students. It reads AMS's own copy (package store), which package sync keeps
+// students. It reads Exams' own copy (package store), which package sync keeps
 // in step with Penlumen School, so pages work when Penlumen School is down
-// and in a school that runs AMS on its own.
+// and in a school that runs Exams on its own.
 package directory
 
 import (
 	"context"
 	"errors"
 
-	"github.com/penlumen/penlumen.ams/internal/sms"
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/sms"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 // SchoolKey is the setting holding the school (sms.School as JSON).

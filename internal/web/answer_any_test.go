@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 // A live exam with one objective question (right answer B, 1 mark) and

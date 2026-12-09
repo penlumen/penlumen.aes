@@ -31,7 +31,11 @@ const (
 
 // DefaultURL is used when DATABASE_URL isn't set: a SQLite file in the
 // working directory.
-const DefaultURL = "sqlite:penlumen_ams.db"
+const DefaultURL = "sqlite:penlumen_aes.db"
+
+// LegacyDefaultURL was the default before Exams was renamed from AMS to
+// AES. A school whose database still has that name keeps using it.
+const LegacyDefaultURL = "sqlite:penlumen_ams.db"
 
 type DB struct {
 	*sql.DB
@@ -39,7 +43,7 @@ type DB struct {
 }
 
 // Open connects and checks the database answers. url is a Postgres URL
-// (postgres://…) or a SQLite file: sqlite:path/to/penlumen_ams.db, or just the path.
+// (postgres://…) or a SQLite file: sqlite:path/to/penlumen_aes.db, or just the path.
 func Open(ctx context.Context, url string) (*DB, error) {
 	dialect, driver, dsn, err := parse(url)
 	if err != nil {
@@ -100,7 +104,7 @@ func (d *DB) Migrate() error {
 		return fmt.Errorf("migrations: %w", err)
 	}
 	if latest := known[len(known)-1].Version; current > latest {
-		return fmt.Errorf("database: its schema is version %d but this build of AMS knows up to %d, so it "+
+		return fmt.Errorf("database: its schema is version %d but this build of Exams knows up to %d, so it "+
 			"was made by an older development build (before the migrations were squashed) or a newer one; "+
 			"point DATABASE_URL at a new, empty database", current, latest)
 	}

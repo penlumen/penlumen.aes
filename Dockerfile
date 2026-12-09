@@ -5,9 +5,9 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ams ./cmd/ams
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/aes ./cmd/aes
 
 FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=build /out/ams /ams
+COPY --from=build /out/aes /aes
 EXPOSE 8080
-ENTRYPOINT ["/ams"]
+ENTRYPOINT ["/aes"]

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/update"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/update"
 )
 
 // Updates: Exams checks its GitHub releases now and then, and an

@@ -3,6 +3,9 @@ package tlscert
 import (
 	"crypto/x509"
 	"encoding/pem"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -44,5 +47,33 @@ func TestEnsureMakesAndReusesCertificates(t *testing.T) {
 	}
 	if string(again.CAPEM) != string(first.CAPEM) || string(again.Certificate.Certificate[0]) != string(first.Certificate.Certificate[0]) {
 		t.Error("certificates were remade on a second start")
+	}
+}
+
+// Certificates made before the rename from AMS to AES (ams-ca.crt, …) are
+// renamed and reused, so student computers that trust them keep doing so.
+func TestEnsureKeepsCertificatesFromBeforeTheRename(t *testing.T) {
+	dir := t.TempDir()
+	first, err := Ensure(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{caCertFile, caKeyFile, serverCertFile, serverKeyFile} {
+		old := filepath.Join(dir, legacyPrefix+strings.TrimPrefix(name, "aes-"))
+		if err := os.Rename(filepath.Join(dir, name), old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	again, err := Ensure(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(again.CAPEM) != string(first.CAPEM) {
+		t.Error("a new authority was made instead of keeping the old one")
+	}
+	for _, name := range []string{caCertFile, caKeyFile, serverCertFile, serverKeyFile} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

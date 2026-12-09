@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/marking"
-	"github.com/penlumen/penlumen.ams/internal/richtext"
-	"github.com/penlumen/penlumen.ams/internal/seb"
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/marking"
+	"github.com/penlumen/penlumen.aes/internal/richtext"
+	"github.com/penlumen/penlumen.aes/internal/seb"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 // MaxAnswer is the longest written answer kept, in characters (not
@@ -258,14 +258,17 @@ func (s *Server) takeAssessment(w http.ResponseWriter, r *http.Request, user *au
 type examQuestion struct {
 	store.Question
 	Number  int    // place in the exam (1 to all), for links and the navigator
-	Display int    // its number as shown: from 1 in each section, and from 1 again in each group
-	Of      int    // how many it's numbered among: its group's questions, or the section's outside groups
+	Display int    // its number as shown: objective from 1 through the section; theory from 1, and from 1 again in each group
+	Of      int    // how many it's numbered among: the objective section, or a theory group's questions, or theory's outside groups
 	Section string // A or B
 	Chosen  int    // -1 when not answered
 	Text    string
 	Flagged bool
 	// Group is the group it's in, with its description.
 	Group *store.Group
+	// GroupFirst, GroupLast and GroupSize: its group's question numbers and
+	// how many questions it has (when it's in a group).
+	GroupFirst, GroupLast, GroupSize int
 	// SectionStart: the first question of its section, which shows the
 	// section's instruction.
 	SectionStart bool
@@ -409,17 +412,41 @@ func (s *Server) renderExam(w http.ResponseWriter, r *http.Request, a store.Asse
 			list = append(list, eq)
 		}
 	}
-	// Numbered as shown: each section from 1, each group from 1 again.
+	// Numbered as shown: objective from 1 straight through the section;
+	// theory from 1, and each theory group from 1 again.
 	ordered := make([]store.Question, len(list))
 	for i, q := range list {
 		ordered[i] = q.Question
 	}
+	numbersOf := func(q store.Question) string {
+		if q.IsTheory() {
+			return q.GroupID + "|theory"
+		}
+		return "|objective"
+	}
 	numbers, of := questionNumbers(ordered), map[string]int{}
+	type span struct{ first, last, size int }
+	spans := map[string]*span{}
 	for _, q := range list {
-		of[q.GroupID+"|"+q.Kind]++
+		of[numbersOf(q.Question)]++
 	}
 	for i := range list {
-		list[i].Display, list[i].Of = numbers[list[i].ID], of[list[i].GroupID+"|"+list[i].Kind]
+		q := &list[i]
+		q.Display, q.Of = numbers[q.ID], of[numbersOf(q.Question)]
+		if q.GroupID == "" {
+			continue
+		}
+		sp, ok := spans[q.GroupID]
+		if !ok {
+			sp = &span{first: q.Display}
+			spans[q.GroupID] = sp
+		}
+		sp.last, sp.size = q.Display, sp.size+1
+	}
+	for i := range list {
+		if sp, ok := spans[list[i].GroupID]; ok {
+			list[i].GroupFirst, list[i].GroupLast, list[i].GroupSize = sp.first, sp.last, sp.size
+		}
 	}
 	var objective, theory int
 	for _, q := range list {

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/auth"
 )
 
 // Live view: an invigilator watching a student's camera and screen as they

@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/config"
-	"github.com/penlumen/penlumen.ams/internal/db"
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/config"
+	"github.com/penlumen/penlumen.aes/internal/db"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 func TestIssuerFromAPIAddress(t *testing.T) {
@@ -59,10 +59,10 @@ func TestIsLocal(t *testing.T) {
 }
 
 // A new install: Penlumen School is connected from the setup page (only on
-// the computer running AMS), and an administrator changes the port later.
+// the computer running Exams), and an administrator changes the port later.
 func TestSetupAndSettingsWriteTheSettingsFile(t *testing.T) {
 	ctx := context.Background()
-	pool, err := db.Open(ctx, "sqlite:"+filepath.Join(t.TempDir(), "penlumen_ams.db"))
+	pool, err := db.Open(ctx, "sqlite:"+filepath.Join(t.TempDir(), "penlumen_aes.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,11 @@ func TestSetupAndSettingsWriteTheSettingsFile(t *testing.T) {
 	mustContain(t, "save settings", body, "Settings saved")
 	waitRestart(2)
 	// The localhost address follows the port.
-	mustContain(t, "settings file", read(), "AMS_ADDR=:9090", "AMS_BASE_URL=http://localhost:9090", "AMS_TIMEZONE=Africa/Lagos")
+	// The file had AMS_ADDR, from before the rename: saving renamed it.
+	mustContain(t, "settings file", read(), "AES_ADDR=:9090", "AES_BASE_URL=http://localhost:9090", "AES_TIMEZONE=Africa/Lagos")
+	if strings.Contains(read(), "AMS_ADDR") {
+		t.Error("the old AMS_ADDR line is still in the settings file")
+	}
 
 	code, body, _ = b.do("POST", "/settings", url.Values{"port": {"99999"}, "base_url": {"http://localhost:8080"},
 		"timezone": {"Mars/Base"}})

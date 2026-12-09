@@ -1,8 +1,13 @@
 name: Release
 
-# Every push to master that passes the tests becomes a release: ams.exe for
-# Windows and ams for Linux, stamped with the version, plus SHA256SUMS.
+# Every push to master that passes the tests becomes a release: aes.exe for
+# Windows and aes for Linux, stamped with the version, plus SHA256SUMS.
 # Exams (Settings › Updates) checks the latest release and can update itself.
+#
+# Exams was called AMS before December 2026, and programs from then look for
+# ams-<system> files. Each release also carries the same builds under those
+# names (listed in SHA256SUMS too), so those schools can still update. Stop
+# publishing them once no school runs a version older than the rename.
 
 on:
   push:
@@ -60,10 +65,13 @@ jobs:
         run: |
           mkdir dist
           flags="-s -w -X main.version=$VERSION"
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$flags" -o dist/ams-windows-amd64.exe ./cmd/ams
-          GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags "$flags" -o dist/ams-linux-amd64 ./cmd/ams
-          GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags "$flags" -o dist/ams-linux-arm64 ./cmd/ams
-          cd dist && sha256sum ams-* > SHA256SUMS
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$flags" -o dist/aes-windows-amd64.exe ./cmd/aes
+          GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags "$flags" -o dist/aes-linux-amd64 ./cmd/aes
+          GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags "$flags" -o dist/aes-linux-arm64 ./cmd/aes
+          cd dist
+          # The same builds under their names from before the rename.
+          for f in aes-*; do cp "$f" "ams-${f#aes-}"; done
+          sha256sum aes-* ams-* > SHA256SUMS
       - name: Publish
         uses: softprops/action-gh-release@v2
         with:
@@ -76,6 +84,9 @@ jobs:
 
             Commit ${{ github.sha }}. Update from Exams › Settings › Updates, or download the file for your system below.
           files: |
+            dist/aes-windows-amd64.exe
+            dist/aes-linux-amd64
+            dist/aes-linux-arm64
             dist/ams-windows-amd64.exe
             dist/ams-linux-amd64
             dist/ams-linux-arm64

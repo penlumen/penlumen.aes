@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/marking"
-	"github.com/penlumen/penlumen.ams/internal/questioncsv"
-	"github.com/penlumen/penlumen.ams/internal/richtext"
-	"github.com/penlumen/penlumen.ams/internal/seb"
-	"github.com/penlumen/penlumen.ams/internal/sms"
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/marking"
+	"github.com/penlumen/penlumen.aes/internal/questioncsv"
+	"github.com/penlumen/penlumen.aes/internal/richtext"
+	"github.com/penlumen/penlumen.aes/internal/seb"
+	"github.com/penlumen/penlumen.aes/internal/sms"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 const formTime = "2006-01-02T15:04"

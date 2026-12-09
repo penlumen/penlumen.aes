@@ -1,7 +1,11 @@
 // Package config reads the app's settings: environment variables first, then
 // a settings file (.env). The file is looked for in the working directory,
-// then next to the program; a school that double-clicks ams.exe gets one
+// then next to the program; a school that double-clicks aes.exe gets one
 // created next to it on first run, and fills it in from the setup page.
+//
+// Exams was called AMS until December 2026. Its own settings are now named
+// AES_*; the old AMS_* names are still read (environment and file), and
+// saving a setting from the app renames its old line in the file.
 package config
 
 import (
@@ -16,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/db"
+	"github.com/penlumen/penlumen.aes/internal/db"
 )
 
 // FileName is the settings file.
@@ -31,7 +35,7 @@ type Config struct {
 	HTTPSAddr string
 	// BaseURL is the address people open the app at, without a trailing slash.
 	BaseURL string
-	// DatabaseURL is the app's own database: a SQLite file (sqlite:penlumen_ams.db,
+	// DatabaseURL is the app's own database: a SQLite file (sqlite:penlumen_aes.db,
 	// the default) or Postgres (postgres://…).
 	DatabaseURL string
 	// SessionSecret signs sign-in cookies. At least 32 characters.
@@ -40,7 +44,7 @@ type Config struct {
 	// e.g. http://localhost:5445/api/v1/oidc.
 	SMSIssuer string
 	// ClientID and ClientSecret come from School Settings › Integrations.
-	// Both empty: AMS runs on its own, with its own people and classes.
+	// Both empty: Exams runs on its own, with its own people and classes.
 	ClientID     string
 	ClientSecret string
 	// Location is the school's time zone: opening and closing times are
@@ -71,10 +75,30 @@ func (c Config) SecureCookies() bool {
 // Connected is true when Penlumen School is set up.
 func (c Config) Connected() bool { return c.ClientID != "" }
 
-// Keys are the settings AMS reads.
+// Keys are the settings Exams reads.
 var Keys = []string{
-	"AMS_ADDR", "AMS_HTTPS_ADDR", "AMS_BASE_URL", "AMS_TIMEZONE", "SESSION_SECRET", "DATABASE_URL",
+	"AES_ADDR", "AES_HTTPS_ADDR", "AES_BASE_URL", "AES_TIMEZONE", "SESSION_SECRET", "DATABASE_URL",
 	"SMS_ISSUER", "SMS_CLIENT_ID", "SMS_CLIENT_SECRET", "SMS_WEBHOOK_SECRET", "SMS_PORTAL_URL",
+}
+
+// Legacy is a setting's name from before the rename (AES_ADDR → AMS_ADDR),
+// or "" for settings whose names didn't change.
+func Legacy(name string) string {
+	if rest, ok := strings.CutPrefix(name, "AES_"); ok {
+		return "AMS_" + rest
+	}
+	return ""
+}
+
+// Getenv reads an environment variable, falling back to its AMS_ name.
+func Getenv(name string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	if old := Legacy(name); old != "" {
+		return os.Getenv(old)
+	}
+	return ""
 }
 
 // Load reads the settings. With no settings file anywhere (and no
@@ -99,19 +123,27 @@ func Load() (Config, error) {
 
 	fromEnv := map[string]bool{}
 	get := func(name, fallback string) string {
-		if v, ok := os.LookupEnv(name); ok && v != "" {
-			fromEnv[name] = true
-			return v
+		names := []string{name}
+		if old := Legacy(name); old != "" {
+			names = append(names, old)
 		}
-		if v := values[name]; v != "" {
-			return v
+		for _, n := range names {
+			if v, ok := os.LookupEnv(n); ok && v != "" {
+				fromEnv[name] = true
+				return v
+			}
+		}
+		for _, n := range names {
+			if v := values[n]; v != "" {
+				return v
+			}
 		}
 		return fallback
 	}
 	cfg := Config{
-		Addr:            get("AMS_ADDR", ":8080"),
-		HTTPSAddr:       get("AMS_HTTPS_ADDR", ":8443"),
-		BaseURL:         strings.TrimRight(get("AMS_BASE_URL", "http://localhost:8080"), "/"),
+		Addr:            get("AES_ADDR", ":8080"),
+		HTTPSAddr:       get("AES_HTTPS_ADDR", ":8443"),
+		BaseURL:         strings.TrimRight(get("AES_BASE_URL", "http://localhost:8080"), "/"),
 		DatabaseURL:     get("DATABASE_URL", db.DefaultURL),
 		SessionSecret:   get("SESSION_SECRET", ""),
 		SMSIssuer:       strings.TrimRight(get("SMS_ISSUER", "http://localhost:5445/api/v1/oidc"), "/"),
@@ -119,10 +151,13 @@ func Load() (Config, error) {
 		ClientSecret:    get("SMS_CLIENT_SECRET", ""),
 		WebhookSecret:   get("SMS_WEBHOOK_SECRET", ""),
 		PortalURL:       strings.TrimRight(get("SMS_PORTAL_URL", "http://localhost:3000"), "/"),
-		Timezone:        get("AMS_TIMEZONE", "Africa/Lagos"),
+		Timezone:        get("AES_TIMEZONE", "Africa/Lagos"),
 		File:            file,
 		Created:         created,
 		FromEnvironment: fromEnv,
+	}
+	if cfg.DatabaseURL == db.DefaultURL && keepsLegacyDatabase(filepath.Dir(file)) {
+		cfg.DatabaseURL = db.LegacyDefaultURL
 	}
 	cfg.DatabaseURL = besideSettings(cfg.DatabaseURL, filepath.Dir(file))
 	if strings.EqualFold(cfg.HTTPSAddr, "off") {
@@ -135,19 +170,30 @@ func Load() (Config, error) {
 	if len(cfg.SessionSecret) < 32 {
 		return cfg, errors.New("SESSION_SECRET must be at least 32 characters")
 	}
-	// Penlumen School is optional: without it AMS runs on its own.
+	// Penlumen School is optional: without it Exams runs on its own.
 	if cfg.ClientID != "" && !strings.HasPrefix(cfg.SMSIssuer, "https://") && !strings.HasPrefix(cfg.SMSIssuer, "http://") {
 		return cfg, fmt.Errorf("SMS_ISSUER must start with https:// (or http:// on the school network), e.g. https://api.yourschool.com/api/v1/oidc; it is %q", cfg.SMSIssuer)
 	}
 	if (cfg.ClientID == "") != (cfg.ClientSecret == "") {
-		return cfg, errors.New("set both SMS_CLIENT_ID and SMS_CLIENT_SECRET to connect Penlumen School, or neither to run AMS on its own")
+		return cfg, errors.New("set both SMS_CLIENT_ID and SMS_CLIENT_SECRET to connect Penlumen School, or neither to run Exams on its own")
 	}
 	loc, err := time.LoadLocation(cfg.Timezone)
 	if err != nil {
-		return cfg, fmt.Errorf("AMS_TIMEZONE %q isn't a time zone, e.g. Africa/Lagos", cfg.Timezone)
+		return cfg, fmt.Errorf("AES_TIMEZONE %q isn't a time zone, e.g. Africa/Lagos", cfg.Timezone)
 	}
 	cfg.Location = loc
 	return cfg, nil
+}
+
+// keepsLegacyDatabase is true when DATABASE_URL isn't set and dir still has
+// the SQLite file from before the rename (penlumen_ams.db) but no new one.
+func keepsLegacyDatabase(dir string) bool {
+	file := func(url string) string { return filepath.Join(dir, strings.TrimPrefix(url, "sqlite:")) }
+	if _, err := os.Stat(file(db.DefaultURL)); err == nil {
+		return false
+	}
+	_, err := os.Stat(file(db.LegacyDefaultURL))
+	return err == nil
 }
 
 // Find is the settings file to use: .env in the working directory if there
@@ -173,7 +219,7 @@ func Find() string {
 }
 
 // besideSettings makes a relative SQLite path relative to the settings
-// file's folder, so a double-clicked ams.exe keeps its database next to it
+// file's folder, so a double-clicked aes.exe keeps its database next to it
 // whatever folder Windows starts it in.
 func besideSettings(url, dir string) string {
 	if strings.HasPrefix(url, "postgres://") || strings.HasPrefix(url, "postgresql://") {
@@ -220,22 +266,22 @@ func NewSecret() string {
 }
 
 func create(path string) error {
-	content := fmt.Sprintf(`# Settings for Exams (Penlumen AMS). Change them from the app (Settings,
-# or the setup page on first run) rather than here; restart AMS after
+	content := fmt.Sprintf(`# Settings for Exams (Penlumen AES). Change them from the app (Settings,
+# or the setup page on first run) rather than here; restart Exams after
 # editing this file by hand.
 
-AMS_ADDR=:8080
+AES_ADDR=:8080
 # https:// for students on other computers (camera and screen sharing need
 # it). "off" turns it off.
-AMS_HTTPS_ADDR=:8443
-AMS_BASE_URL=http://localhost:8080
-AMS_TIMEZONE=Africa/Lagos
+AES_HTTPS_ADDR=:8443
+AES_BASE_URL=http://localhost:8080
+AES_TIMEZONE=Africa/Lagos
 
 # Signs sign-in cookies. Keep it secret; changing it signs everyone out.
 SESSION_SECRET=%s
 
 # A SQLite file next to this one; or a postgres:// URL.
-DATABASE_URL=sqlite:penlumen_ams.db
+DATABASE_URL=sqlite:penlumen_aes.db
 
 # Penlumen School (optional): filled in when you connect it on the setup page.
 SMS_ISSUER=
@@ -248,29 +294,43 @@ SMS_PORTAL_URL=
 }
 
 // Save sets keys in the settings file, keeping its other lines and
-// comments, and adds keys it didn't have. An empty value clears a key.
+// comments, and adds keys it didn't have. An empty value clears a key. A
+// line with a setting's old name (AMS_ADDR for AES_ADDR) is renamed.
 func Save(path string, changes map[string]string) error {
 	existing, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	lines := strings.Split(strings.ReplaceAll(string(existing), "\r\n", "\n"), "\n")
-	done := map[string]bool{}
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
+	renamed := map[string]string{}
+	for key := range changes {
+		if old := Legacy(key); old != "" {
+			renamed[old] = key
 		}
+	}
+	done := map[string]bool{}
+	kept := lines[:0]
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
 		key, _, ok := strings.Cut(trimmed, "=")
-		if !ok {
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") || !ok {
+			kept = append(kept, line)
 			continue
 		}
 		key = strings.TrimSpace(key)
+		if current, ok := renamed[key]; ok {
+			key = current
+		}
 		if value, change := changes[key]; change {
-			lines[i] = key + "=" + quote(value)
+			if done[key] { // both the old and the new name were in the file
+				continue
+			}
+			line = key + "=" + quote(value)
 			done[key] = true
 		}
+		kept = append(kept, line)
 	}
+	lines = kept
 	var added []string
 	for key := range changes {
 		if !done[key] {

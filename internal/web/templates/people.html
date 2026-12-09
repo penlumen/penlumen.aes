@@ -1,7 +1,7 @@
 {{template "head" "People"}}
 {{template "staff-start" .}}
   <div class="flex flex-wrap items-end justify-between gap-4">
-    {{template "page-title" (dict "Title" "People" "Sub" (or (and .Portal "Students and staff can sign in here with an AMS PIN or password, whether or not Penlumen School is up. Those from Penlumen School change there.") "Students and staff who sign in to Exams, with the classes and terms they belong to."))}}
+    {{template "page-title" (dict "Title" "People" "Sub" (or (and .Portal "Students and staff can sign in here with an Exams PIN or password, whether or not Penlumen School is up. Those from Penlumen School change there.") "Students and staff who sign in to Exams, with the classes and terms they belong to."))}}
     {{if or (eq .Tab "students") (eq .Tab "staff")}}
     <div class="flex flex-wrap items-start gap-2">
       <a class="btn btn-outline" href="/people/export?tab={{.Tab}}{{with .BranchFilter}}&amp;branch={{.}}{{end}}{{with .ClassFilter}}&amp;class={{.}}{{end}}{{with .Search}}&amp;q={{.}}{{end}}" data-export download>{{template "i-download"}}Export CSV</a>
@@ -101,7 +101,7 @@
                 <div class="text-xs text-muted">{{if .IsStudent}}{{upper .RegNumber}}{{else}}{{.Email}}{{end}}</div></td>
               <td>{{if .IsStudent}}{{or .Class "No class"}}{{else if eq .Role "admin"}}Administrator{{else if eq .Position "administrative"}}Administrative staff{{else}}Teacher{{end}}</td>
               {{if $.MultiBranch}}<td>{{or .Branch "—"}}</td>{{end}}
-              <td>{{if eq .Source "sms"}}<span class="pill bg-accent text-accent-fg" title="From Penlumen School (SMS)">SMS</span>{{else}}<span class="pill bg-muted-bg text-muted" title="Added in Exams (AMS)">AMS</span>{{end}}</td>
+              <td>{{if eq .Source "sms"}}<span class="pill bg-accent text-accent-fg" title="From Penlumen School (SMS)">SMS</span>{{else}}<span class="pill bg-muted-bg text-muted" title="Added in Exams (AES)">AES</span>{{end}}</td>
               <td>{{if not .Active}}<span class="pill bg-warn-bg text-warn">Removed in Penlumen School</span>{{else if .HasPassword}}<span class="text-ok">Yes</span>{{else}}<span class="text-muted">No {{if .IsStudent}}PIN{{else}}password{{end}} yet</span>{{end}}</td>
               <td class="text-right"><span class="inline-flex items-center justify-end gap-1">
                 <a class="btn btn-ghost btn-sm" href="/people/{{.UUID}}">{{if eq .Source "local"}}Edit{{else}}{{if .IsStudent}}Set PIN{{else}}Set password{{end}}{{end}}</a>
@@ -225,7 +225,7 @@
           <div class="flex items-center gap-2">
             {{if eq .Source "sms"}}<span class="pill bg-accent text-accent-fg" title="From Penlumen School (SMS)">SMS</span>
             {{else}}
-            <span class="pill bg-muted-bg text-muted" title="Added in Exams (AMS)">AMS</span>
+            <span class="pill bg-muted-bg text-muted" title="Added in Exams (AES)">AES</span>
             <a class="btn btn-ghost btn-sm" href="/people?tab=students&amp;class={{.UUID}}">Students</a>
             <form method="post" action="/classes/{{.UUID}}/delete"><button class="btn btn-ghost btn-sm px-2 text-muted hover:text-danger" type="submit" aria-label="Remove {{.Name}}">{{template "i-trash"}}</button></form>
             {{end}}
@@ -261,7 +261,7 @@
           <span><span class="font-medium">{{.Session}} {{.Term}}</span>{{if gt (len $.Branches) 1}}<span class="text-xs text-muted"> · {{index $.BranchNames .BranchUUID}}</span>{{end}}
             {{if eq .Status "ACTIVE"}}<span class="pill ml-1 bg-ok-bg text-ok">Current</span>{{end}}</span>
           {{if eq .Source "sms"}}<span class="pill bg-accent text-accent-fg" title="From Penlumen School (SMS)">SMS</span>
-          {{else}}<span class="flex items-center gap-2"><span class="pill bg-muted-bg text-muted" title="Added in Exams (AMS)">AMS</span><form method="post" action="/terms/{{.UUID}}/delete"><button class="btn btn-ghost btn-sm px-2 text-muted hover:text-danger" type="submit" aria-label="Remove {{.Session}} {{.Term}}">{{template "i-trash"}}</button></form></span>{{end}}
+          {{else}}<span class="flex items-center gap-2"><span class="pill bg-muted-bg text-muted" title="Added in Exams (AES)">AES</span><form method="post" action="/terms/{{.UUID}}/delete"><button class="btn btn-ghost btn-sm px-2 text-muted hover:text-danger" type="submit" aria-label="Remove {{.Session}} {{.Term}}">{{template "i-trash"}}</button></form></span>{{end}}
         </li>
         {{end}}
       </ul>

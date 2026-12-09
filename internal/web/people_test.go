@@ -9,16 +9,16 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/db"
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/config"
+	"github.com/penlumen/penlumen.aes/internal/db"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 // browser signs in like a person does, keeping its cookies.
@@ -58,9 +58,9 @@ var shownSecret = regexp.MustCompile(`<code[^>]*>([^<]+)</code>`)
 // A school with no Penlumen School: set up, add classes, terms, staff and
 // students, sign in with passwords and PINs, sit an exam.
 func TestStandaloneSchool(t *testing.T) {
-	dbURL := os.Getenv("AMS_TEST_DATABASE_URL")
+	dbURL := config.Getenv("AES_TEST_DATABASE_URL")
 	if dbURL == "" {
-		dbURL = "sqlite:" + filepath.Join(t.TempDir(), "penlumen_ams.db")
+		dbURL = "sqlite:" + filepath.Join(t.TempDir(), "penlumen_aes.db")
 	}
 	ctx := context.Background()
 	pool, err := db.Open(ctx, dbURL)
@@ -305,7 +305,7 @@ func (b *browser) upload(path string, fields url.Values, csvText string) (int, s
 	return res.StatusCode, string(out), res.Header.Get("Location")
 }
 
-// With Penlumen School: everyone synced can sign in to AMS with a PIN or
+// With Penlumen School: everyone synced can sign in to Exams with a PIN or
 // password, also while Penlumen School is down; people it removes can't.
 func TestPenlumenSchoolPeopleAndOutages(t *testing.T) {
 	h := newHarness(t)
@@ -313,7 +313,7 @@ func TestPenlumenSchoolPeopleAndOutages(t *testing.T) {
 	head := auth.User{Sub: "admin-1", Name: "Mr Head", Role: "admin", SchoolUUID: "school-1", BranchUUIDs: []string{"branch-1"}}
 
 	// Synced people show as from Penlumen School; their details can't be
-	// changed here, but their AMS PIN can be set.
+	// changed here, but their Exams PIN can be set.
 	_, page, _ := h.do(&head, "GET", "/people?tab=students", nil)
 	mustContain(t, "students", page, "Amina Okafor", "PLS/1042", `title="From Penlumen School (SMS)">SMS</span>`, "No PIN yet")
 	code, _, _ := h.do(&head, "POST", "/people/"+amina.Sub, url.Values{"name": {"Changed"}, "reg_number": {"X"}, "class": {"class-2a"}})
@@ -334,12 +334,12 @@ func TestPenlumenSchoolPeopleAndOutages(t *testing.T) {
 	_, page, _ = h.do(&head, "GET", "/people", nil)
 	mustContain(t, "sync failed", page, "couldn")
 
-	// Added in AMS while it was down, then in Penlumen School too: one person.
+	// Added in Exams while it was down, then in Penlumen School too: one person.
 	_, page, _ = h.do(&head, "POST", "/people", url.Values{"role": {"student"}, "name": {"Ngozi Eze"}, "reg_number": {"PLS/1300"}, "class": {"class-2a"}, "password": {"1357"}})
 	localID := regexp.MustCompile(`action="/people/([0-9a-f-]{36})/password"`).FindStringSubmatch(page)[1]
 	h.store.SyncPerson(ctx, store.Person{UUID: "student-10", Role: "student", Name: "Ngozi Eze", RegNumber: "PLS/1300", ClassUUID: "class-2a"})
 	if _, err := h.store.Person(ctx, localID); err == nil {
-		t.Error("the AMS copy of Ngozi is still there")
+		t.Error("the Exams copy of Ngozi is still there")
 	}
 	ngozi, _, err := h.store.PersonFor(ctx, true, "PLS/1300")
 	if err != nil || ngozi.UUID != "student-10" || ngozi.Source != store.SourceSMS || !ngozi.HasPassword {

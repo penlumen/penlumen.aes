@@ -9,14 +9,14 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/sms"
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/sms"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 // The People page, for administrators: students, staff, classes and terms.
-// Those from Penlumen School are shown as such and change there (AMS only
-// sets their password or PIN); the rest are AMS's own, added and removed
+// Those from Penlumen School are shown as such and change there (Exams only
+// sets their password or PIN); the rest are Exams' own, added and removed
 // here. Penlumen School wins when it has the same person.
 
 type personRow struct {
@@ -188,7 +188,7 @@ func (s *Server) personForm(w http.ResponseWriter, r *http.Request, user *auth.U
 	s.renderPerson(w, r, http.StatusOK, formForPerson(p), nil, "")
 }
 
-// savePerson adds someone, or saves changes to someone added in AMS. A new
+// savePerson adds someone, or saves changes to someone added in Exams. A new
 // person's PIN or password is shown once.
 func (s *Server) savePerson(w http.ResponseWriter, r *http.Request, user *auth.User) {
 	ctx := r.Context()
@@ -345,7 +345,7 @@ func newSecret(role string) string {
 	return string(b)
 }
 
-// setPassword gives anyone (from Penlumen School too) a new AMS password or
+// setPassword gives anyone (from Penlumen School too) a new Exams password or
 // PIN: the one typed, or a new one shown once.
 func (s *Server) setPassword(w http.ResponseWriter, r *http.Request, user *auth.User) {
 	p, err := s.store.Person(r.Context(), r.PathValue("id"))
@@ -564,7 +564,7 @@ func (s *Server) saveClass(w http.ResponseWriter, r *http.Request, user *auth.Us
 }
 
 // saveClassTeachers assigns a teacher to each subject of a class added in
-// AMS. (Penlumen School's classes get theirs there.)
+// Exams. (Penlumen School's classes get theirs there.)
 func (s *Server) saveClassTeachers(w http.ResponseWriter, r *http.Request, user *auth.User) {
 	here := "/people?tab=classes"
 	ctx := r.Context()
@@ -679,7 +679,7 @@ func (s *Server) syncNow(w http.ResponseWriter, r *http.Request, user *auth.User
 	}
 	if err := s.sync.SyncAndRecord(r.Context()); err != nil {
 		slog.Warn("sync now", "error", err)
-		back(w, r, "/people", "Penlumen School couldn't be reached. AMS keeps working with what it has.")
+		back(w, r, "/people", "Penlumen School couldn't be reached. Exams keeps working with what it has.")
 		return
 	}
 	back(w, r, "/people", "Up to date with Penlumen School.")

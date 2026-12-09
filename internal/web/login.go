@@ -16,14 +16,14 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/directory"
-	"github.com/penlumen/penlumen.ams/internal/schoolsync"
-	"github.com/penlumen/penlumen.ams/internal/sms"
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/directory"
+	"github.com/penlumen/penlumen.aes/internal/schoolsync"
+	"github.com/penlumen/penlumen.aes/internal/sms"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
-// Signing in with AMS's own accounts: staff with their email and a
+// Signing in with Exams' own accounts: staff with their email and a
 // password, students with their reg number and a PIN, both set by an
 // administrator on the People page. This works whether or not Penlumen
 // School is up; "Sign in with your school portal" is offered as well when
@@ -81,7 +81,7 @@ func (s *Server) userFor(ctx context.Context, p store.Person) (auth.User, error)
 	}
 	u := auth.User{Sub: p.UUID, Name: p.Name, Email: p.Email, Role: p.Role, SchoolUUID: school.UUID,
 		BranchUUIDs: p.BranchUUIDs, RegNumber: strings.ToUpper(p.RegNumber)}
-	// Administrators added in AMS, and staff given no branch, see all of them.
+	// Administrators added in Exams, and staff given no branch, see all of them.
 	if (p.Role == "admin" && p.Source == store.SourceLocal) || (!p.IsStudent() && len(p.BranchUUIDs) == 0) {
 		u.BranchUUIDs = nil
 		for _, b := range school.Branches {
@@ -104,7 +104,7 @@ func (s *Server) userFor(ctx context.Context, p store.Person) (auth.User, error)
 }
 
 // recordPortalSignIn runs when someone signs in through Penlumen School: it
-// keeps them in AMS (so they're known when Penlumen School is down), and
+// keeps them in Exams (so they're known when Penlumen School is down), and
 // refuses anyone removed there.
 func (s *Server) recordPortalSignIn(ctx context.Context, u *auth.User) error {
 	p := store.Person{UUID: u.Sub, Role: u.Role, Name: u.Name, Email: u.Email, RegNumber: u.RegNumber,
@@ -198,7 +198,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.failErr(w, r, err)
 		return
 	}
-	slog.Info("signed in", "person", p.UUID, "role", p.Role, "with", "ams")
+	slog.Info("signed in", "person", p.UUID, "role", p.Role, "with", "exams")
 	http.Redirect(w, r, d.ReturnTo, http.StatusSeeOther)
 }
 
@@ -213,7 +213,7 @@ func clientIP(r *http.Request) string {
 // ---------- First administrator ----------
 
 // needsSetup is true for a stand-alone install with no administrator yet.
-// (With Penlumen School, administrators sign in through it and set AMS
+// (With Penlumen School, administrators sign in through it and set Exams
 // passwords on the People page.)
 func (s *Server) needsSetup(ctx context.Context) bool {
 	if s.auth.PortalEnabled() {

@@ -15,16 +15,16 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/penlumen/penlumen.ams/internal/auth"
-	"github.com/penlumen/penlumen.ams/internal/config"
-	"github.com/penlumen/penlumen.ams/internal/sms"
+	"github.com/penlumen/penlumen.aes/internal/auth"
+	"github.com/penlumen/penlumen.aes/internal/config"
+	"github.com/penlumen/penlumen.aes/internal/sms"
 )
 
-// Settings lets the setup and Settings pages change AMS's settings file:
+// Settings lets the setup and Settings pages change Exams' settings file:
 // its address, time zone and the connection to Penlumen School. Saving
-// writes the file and restarts AMS in place with it.
+// writes the file and restarts Exams in place with it.
 type Settings struct {
-	// Config is what AMS is running with now.
+	// Config is what Exams is running with now.
 	Config config.Config
 	// Restart applies the saved settings.
 	Restart func()
@@ -41,7 +41,7 @@ var timezones = []string{
 	"Europe/London", "America/New_York", "Asia/Dubai", "UTC",
 }
 
-// isLocal is true for a request made on the computer running AMS, not
+// isLocal is true for a request made on the computer running Exams, not
 // through a proxy. Penlumen School's secrets can only be typed in from
 // there until an administrator exists.
 func isLocal(r *http.Request) bool {
@@ -164,7 +164,7 @@ func testAnswer(w http.ResponseWriter, r *http.Request, apiAddr, clientID, secre
 }
 
 // applySettings saves changes to the settings file and shows a page that
-// waits for AMS to come back with them.
+// waits for Exams to come back with them.
 func (s *Server) applySettings(w http.ResponseWriter, r *http.Request, changes map[string]string, port, then string) {
 	if err := config.Save(s.settings.Config.File, changes); err != nil {
 		s.fail(w, r, http.StatusInternalServerError, "Couldn't save the settings file "+s.settings.Config.File+": "+err.Error())
@@ -187,7 +187,7 @@ func (s *Server) applySettings(w http.ResponseWriter, r *http.Request, changes m
 
 // setupAllowed says whether this request may set up Penlumen School from
 // the setup page: only before anyone can sign in, and only on the
-// computer running AMS.
+// computer running Exams.
 func (s *Server) setupAllowed(w http.ResponseWriter, r *http.Request) bool {
 	switch {
 	case !s.needsSetup(r.Context()):
@@ -269,7 +269,7 @@ func (s *Server) setupConnect(w http.ResponseWriter, r *http.Request) {
 	s.applySettings(w, r, changes, "", "/login")
 }
 
-// setupData is what setup.html shows: the two ways to run AMS.
+// setupData is what setup.html shows: the two ways to run Exams.
 func (s *Server) setupData(r *http.Request, mode string, f, errs map[string]string) map[string]any {
 	d := map[string]any{"Mode": mode, "F": f, "Errors": errs, "Local": isLocal(r), "CanConnect": s.settings != nil}
 	if s.settings != nil {
@@ -301,8 +301,8 @@ func (s *Server) settingsData(f, errs map[string]string) map[string]any {
 		}
 	}
 	locked := map[string]bool{
-		"port": c.FromEnvironment["AMS_ADDR"], "base_url": c.FromEnvironment["AMS_BASE_URL"],
-		"timezone": c.FromEnvironment["AMS_TIMEZONE"],
+		"port": c.FromEnvironment["AES_ADDR"], "base_url": c.FromEnvironment["AES_BASE_URL"],
+		"timezone": c.FromEnvironment["AES_TIMEZONE"],
 		"connection": c.FromEnvironment["SMS_ISSUER"] || c.FromEnvironment["SMS_CLIENT_ID"] ||
 			c.FromEnvironment["SMS_CLIENT_SECRET"],
 		"portal_url":     c.FromEnvironment["SMS_PORTAL_URL"],
@@ -360,7 +360,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request, _ *auth.Us
 		}
 	}
 
-	// Where AMS listens and is opened.
+	// Where Exams listens and is opened.
 	host, oldPort, _ := net.SplitHostPort(c.Addr)
 	port, err := strconv.Atoi(f["port"])
 	if err != nil || port < 1 || port > 65535 {
@@ -373,7 +373,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request, _ *auth.Us
 	newPort := ""
 	if len(errs) == 0 && strconv.Itoa(port) != oldPort {
 		newPort = strconv.Itoa(port)
-		set("AMS_ADDR", net.JoinHostPort(host, newPort), c.Addr)
+		set("AES_ADDR", net.JoinHostPort(host, newPort), c.Addr)
 		// http://localhost:8080 follows the port, unless it was changed too.
 		if base == c.BaseURL {
 			if u, err := url.Parse(base); err == nil && u.Port() == oldPort {
@@ -383,12 +383,12 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request, _ *auth.Us
 		}
 	}
 	if base != "" {
-		set("AMS_BASE_URL", base, c.BaseURL)
+		set("AES_BASE_URL", base, c.BaseURL)
 	}
 	if _, err := time.LoadLocation(f["timezone"]); err != nil || f["timezone"] == "" {
 		errs["timezone"] = "Pick a time zone, e.g. Africa/Lagos."
 	} else {
-		set("AMS_TIMEZONE", f["timezone"], c.Timezone)
+		set("AES_TIMEZONE", f["timezone"], c.Timezone)
 	}
 
 	// Penlumen School.

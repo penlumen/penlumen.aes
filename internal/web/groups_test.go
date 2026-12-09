@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/penlumen/penlumen.ams/internal/store"
+	"github.com/penlumen/penlumen.aes/internal/store"
 )
 
 // Questions can be grouped under a name and a description; a group's
@@ -145,12 +145,16 @@ func TestQuestionGroups(t *testing.T) {
 	h.do(&amina, "POST", "/take/"+id+"/start", url.Values{"agree": {"on"}})
 	_, page, _ = h.do(&amina, "GET", "/take/"+id, nil)
 	mustContain(t, "exam page", page, "data-description", "Description A", "Ada walked to school in the rain.", "Roses are red.")
-	// Numbered from 1 again inside the group.
-	if !regexp.MustCompile(`Description A<span class="font-normal text-muted"> · for questions 1–\d+`).MatchString(page) {
-		t.Errorf("no question range on the description")
-	}
-	if !regexp.MustCompile(`Question 1 of \d+ · Description A</span>`).MatchString(page) {
-		t.Errorf("group questions aren't numbered from 1")
+	// Objective numbering runs straight through the section, groups
+	// included: one question, then Description A's three (2–4), then Poem's
+	// two (5–6).
+	mustContain(t, "objective numbering", page,
+		`Description A<span class="font-normal text-muted"> · for questions 2–4</span>`,
+		`Poem<span class="font-normal text-muted"> · for questions 5–6</span>`,
+		"Question 2 of 6 · Description A</span>", "Question 4 of 6 · Description A</span>",
+		"Question 6 of 6 · Poem</span>")
+	if regexp.MustCompile(`Question 1 of \d+ · (Description A|Poem)</span>`).MatchString(page) {
+		t.Errorf("an objective group's questions restart at 1")
 	}
 
 	// Groups are locked with the questions once it's scheduled.
@@ -260,4 +264,55 @@ func TestSectionInstruction(t *testing.T) {
 			t.Errorf("got %q, want %q", got, c.want)
 		}
 	}
+}
+
+// Objective questions are numbered straight through their section, groups
+// included; only theory groups count from 1 again.
+func TestQuestionNumbers(t *testing.T) {
+	qs := []store.Question{
+		{ID: "o1", Kind: "objective"},
+		{ID: "o2", Kind: "objective", GroupID: "G"}, {ID: "o3", Kind: "objective", GroupID: "G"},
+		{ID: "o4", Kind: "objective"},
+		{ID: "o5", Kind: "objective", GroupID: "H"},
+		{ID: "t1", Kind: "theory"},
+		{ID: "t2", Kind: "theory", GroupID: "T"}, {ID: "t3", Kind: "theory", GroupID: "T"},
+		{ID: "t4", Kind: "theory"},
+		{ID: "t5", Kind: "theory", GroupID: "U"},
+	}
+	want := map[string]int{"o1": 1, "o2": 2, "o3": 3, "o4": 4, "o5": 5, "t1": 1, "t2": 1, "t3": 2, "t4": 2, "t5": 1}
+	got := questionNumbers(qs)
+	for id, n := range want {
+		if got[id] != n {
+			t.Errorf("question %s numbered %d, want %d", id, got[id], n)
+		}
+	}
+
+	// The builder numbers them the same way, with each group's range.
+	groups := []store.Group{
+		{ID: "G", Kind: "objective", Position: 1}, {ID: "H", Kind: "objective", Position: 3},
+		{ID: "T", Kind: "theory", Position: 1}, {ID: "U", Kind: "theory", Position: 3},
+	}
+	for i := range qs {
+		qs[i].Position = map[string]int{"o1": 0, "o4": 2, "t1": 0, "t4": 2}[qs[i].ID]
+	}
+	check := func(kind string, want []int, ranges [][2]int) {
+		t.Helper()
+		var nums []int
+		var rs [][2]int
+		for _, it := range builderItems(qs, groups, kind) {
+			if it.Question != nil {
+				nums = append(nums, it.Question.N)
+				continue
+			}
+			for _, q := range it.Questions {
+				nums = append(nums, q.N)
+			}
+			rs = append(rs, [2]int{it.First, it.Last})
+		}
+		if !slices.Equal(nums, want) || !slices.Equal(rs, ranges) {
+			t.Errorf("%s builder: numbers %v ranges %v, want %v %v", kind, nums, rs, want, ranges)
+		}
+	}
+	check("objective", []int{1, 2, 3, 4, 5}, [][2]int{{2, 3}, {5, 5}})
+	check("theory", []int{1, 1, 2, 2, 1}, [][2]int{{1, 2}, {1, 1}})
 }

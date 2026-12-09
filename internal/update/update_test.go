@@ -42,7 +42,7 @@ func fakeGitHub(t *testing.T, program []byte, sum string) *httptest.Server {
 		case "/dl/program":
 			w.Write(program)
 		case "/dl/sums":
-			fmt.Fprintf(w, "%s  %s\n%s  ams-other\n", sum, AssetName(), strings.Repeat("0", 64))
+			fmt.Fprintf(w, "%s  %s\n%s  aes-other\n", sum, AssetName(), strings.Repeat("0", 64))
 		default:
 			http.NotFound(w, r)
 		}
@@ -69,7 +69,7 @@ func TestLatestAndChecksum(t *testing.T) {
 	if err != nil || sum != hex.EncodeToString(h[:]) {
 		t.Fatalf("checksum %q, %v", sum, err)
 	}
-	path := t.TempDir() + "/ams.new"
+	path := t.TempDir() + "/aes.new"
 	if err := download(context.Background(), r.asset, path, sum); err != nil {
 		t.Fatal(err)
 	}

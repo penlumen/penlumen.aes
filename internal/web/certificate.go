@@ -12,7 +12,7 @@ import (
 
 func (s *Server) certificatePage(w http.ResponseWriter, r *http.Request) {
 	if s.caCert == nil {
-		s.fail(w, r, http.StatusNotFound, "Exams isn't serving https:// on this computer (AMS_HTTPS_ADDR is off).")
+		s.fail(w, r, http.StatusNotFound, "Exams isn't serving https:// on this computer (AES_HTTPS_ADDR is off).")
 		return
 	}
 	host := r.Host
