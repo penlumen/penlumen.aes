@@ -51,13 +51,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # include tags, to find the last release
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
       - name: Version
         id: v
-        # 1.0.<run number>: always goes up, so Exams can tell which is newer.
-        run: echo "version=1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+        # VERSION holds MAJOR.MINOR (e.g. 1.2). The last number counts up from
+        # the highest release tag in that series (none yet: .0). Change VERSION
+        # to start a new series. The version must always go up, or installed
+        # copies of Exams would stop updating.
+        run: |
+          series=$(tr -d ' \r\n' < VERSION)
+          echo "$series" | grep -Eq '^[0-9]+\.[0-9]+$' || { echo "VERSION must look like 1.2, not '$series'"; exit 1; }
+          last=$(git tag -l "v$series.*" | sed "s/^v$series\.//" | { grep -E '^[0-9]+$' || true; } | sort -n | tail -1)
+          if [ -z "$last" ]; then next=0; else next=$((last + 1)); fi
+          version="$series.$next"
+          newest=$(git tag -l 'v*' | sed 's/^v//' | { grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -1)
+          if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "$version" | sort -V | tail -1)" != "$version" ]; then
+            echo "Version $version is not higher than the newest release $newest; raise VERSION."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Build
         env:
           CGO_ENABLED: "0"

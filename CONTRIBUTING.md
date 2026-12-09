@@ -66,3 +66,10 @@ Penlumen School.
   webhooks (`internal/webhook`).
 - **Words people read** are plain and short: "Submit exam", not "Finalize
   attempt submission".
+- **Version numbers** come from the `VERSION` file, which holds the first two
+  numbers (`1.0`); each release adds one to the last number. Fixes need
+  nothing. In the pull request that adds a feature, raise the second number
+  (`1.0` → `1.1`, released as 1.1.0); for a change schools must prepare for
+  (settings renamed or removed, an update they can't take on their own),
+  raise the first (`1.4` → `2.0`). Never lower it: installed copies only
+  update to a higher number, and the release fails if you try.

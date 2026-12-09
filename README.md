@@ -398,9 +398,15 @@ AES_TEST_DATABASE_URL=postgres://ams:ams@localhost:5433/penlumen_ams?sslmode=dis
 ```
 
 **CI and releases:** every push runs formatting, `go vet` and the tests on
-Postgres. Every push to `master` that passes becomes a release (`1.0.<run>`)
-with Windows and Linux builds and `SHA256SUMS`. Schools get it from
-**Settings › Updates**. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Postgres. Every push to `master` that passes becomes a release with Windows
+and Linux builds and `SHA256SUMS`. Schools get it from **Settings › Updates**.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+**Versions:** the `VERSION` file holds the first two numbers (`1.0`), and each
+release adds one to the last (1.0.19, 1.0.20, …). Change `VERSION` to `1.2`
+and the next release is 1.2.0, then 1.2.1. The number can only go up, since
+installed copies update only to a higher one; the release stops if it would
+go down.
 
 ---
 
