@@ -5,7 +5,8 @@
   <section class="card flex flex-wrap overflow-hidden" aria-labelledby="title">
     <div class="flex min-w-0 flex-[999_1_420px] flex-col gap-5 p-6">
       <div class="flex flex-wrap items-center gap-2">
-        {{if eq .Window "open"}}<span class="pill bg-ok-bg text-ok">Open now</span><span class="text-sm text-muted">Closes at {{clock .A.ClosesAt}}</span>
+        {{if .Resume}}<span class="pill bg-warn-bg text-warn">In progress</span><span class="text-sm text-muted">Your time ends at {{clock .Attempt.Deadline}}</span>
+        {{else if eq .Window "open"}}<span class="pill bg-ok-bg text-ok">Open now</span><span class="text-sm text-muted">Closes at {{clock .A.ClosesAt}}</span>
         {{else if eq .Window "upcoming"}}<span class="pill bg-accent text-accent-fg">Coming up</span><span class="text-sm text-muted">Opens {{when .A.OpensAt}}</span>
         {{else}}<span class="pill bg-muted-bg text-muted">Closed</span>{{end}}
       </div>
@@ -20,9 +21,14 @@
       {{template "error-box" .Notice}}
       {{if eq .Window "open"}}
         {{if .A.Settings.Proctoring}}
-        <div class="flex flex-col gap-3 rounded-[10px] border border-line bg-soft p-4">
+        <div class="flex flex-col gap-3 rounded-[10px] border border-line bg-soft p-4" data-proctor-box>
+          {{if .Resume}}
+          <p class="font-medium">Share your camera, microphone and screen again</p>
+          <p class="text-[13px] text-fg-2">They stopped when you left the exam page. Your answers are saved, and the clock kept running while you were away. Share all three to carry on where you left off.</p>
+          {{else}}
           <p class="font-medium">This exam uses your camera, microphone and screen</p>
           <p class="text-[13px] text-fg-2">While you write, your invigilator is told if you leave the page, if there's talking or noise, or if your camera, microphone or screen sharing stops. When that happens, a short video of your camera (with sound) and of your screen is kept, from a few seconds before to a few seconds after; nothing else is recorded. One photo of you is taken at the start. Your invigilator can also watch your camera and screen live while you write, without sound. Videos, the photo and alerts are deleted once your score is on your report, or 30 days after the exam closes.</p>
+          {{end}}
           <div class="flex flex-wrap items-center gap-3">
             <button class="btn btn-outline" type="button" data-proctor-check>{{template "i-screen"}}Share camera, microphone and screen</button>
             <span class="text-[13px] text-muted data-[ok=false]:text-danger data-[ok=true]:text-ok" data-proctor-status role="status">Share all three, then start. Share your entire screen. They stay on for the exam.</span>
@@ -31,8 +37,12 @@
         </div>
         {{end}}
         <form class="flex flex-wrap items-center gap-x-4 gap-y-3" method="post" action="/take/{{.A.ID}}/start">
+          {{if .Resume}}
+          <button class="btn btn-primary btn-lg" type="submit" disabled data-proctor-gate>Continue exam</button>
+          {{else}}
           <label class="inline-flex h-10 cursor-pointer items-center gap-2.5"><input class="size-4 accent-primary" type="checkbox" name="agree" required> I've read the rules</label>
           <button class="btn btn-primary btn-lg" type="submit"{{if .A.Settings.Proctoring}} disabled data-proctor-gate{{end}}>Start exam</button>
+          {{end}}
         </form>
       {{else if eq .Window "upcoming"}}
         <p class="text-muted">It opens {{when .A.OpensAt}}. Come back then.</p>
@@ -41,7 +51,7 @@
       {{end}}
     </div>
     <div class="flex flex-[1_1_280px] flex-col gap-4 border-t border-line bg-soft p-6 sm:border-t-0 sm:border-l">
-      <h2 class="font-medium">Before you start</h2>
+      <h2 class="font-medium">{{if .Resume}}Before you continue{{else}}Before you start{{end}}</h2>
       {{template "rules" .A.ClosesAt}}
     </div>
   </section>

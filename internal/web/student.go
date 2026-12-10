@@ -252,6 +252,15 @@ func (s *Server) takeAssessment(w http.ResponseWriter, r *http.Request, user *au
 		s.render(w, r, http.StatusOK, "take_done.html", data)
 		return
 	}
+	// A monitored exam in progress: coming back to it (a reload, a crash, or
+	// from My exams) goes through the start page again, to share the camera,
+	// microphone and screen. Continue on it brings them here ("shared").
+	if a.Settings.Proctoring && r.URL.Query().Get("shared") != "1" {
+		s.render(w, r, http.StatusOK, "take_start.html", map[string]any{
+			"A": a, "Window": "open", "Attempt": at, "Resume": true,
+		})
+		return
+	}
 	s.renderExam(w, r, a, at)
 }
 
@@ -491,15 +500,35 @@ func (s *Server) startAttempt(w http.ResponseWriter, r *http.Request, user *auth
 	}
 	here := "/take/" + a.ID
 	now := s.now()
-	if a.Written() || a.Window(now) != "open" {
+	// A monitored exam goes to the exam itself: the camera, microphone and
+	// screen were shared on the start page.
+	exam := here
+	if a.Settings.Proctoring {
+		exam = here + "?shared=1"
+	}
+	if a.Written() {
+		http.Redirect(w, r, here, http.StatusSeeOther)
+		return
+	}
+	// Continuing one already started (no rules to tick, and it may run past
+	// the closing time if the invigilator added time).
+	if at, err := s.store.AttemptFor(r.Context(), a.ID, user.Sub); err == nil {
+		if !at.Open(now) {
+			exam = here
+		}
+		http.Redirect(w, r, exam, http.StatusSeeOther)
+		return
+	} else if !errors.Is(err, store.ErrNotFound) {
+		s.failErr(w, r, err)
+		return
+	}
+	if a.Window(now) != "open" {
 		http.Redirect(w, r, here, http.StatusSeeOther)
 		return
 	}
 	if r.PostFormValue("agree") != "on" {
-		if _, err := s.store.AttemptFor(r.Context(), a.ID, user.Sub); errors.Is(err, store.ErrNotFound) {
-			http.Redirect(w, r, here+"?rules=1", http.StatusSeeOther)
-			return
-		}
+		http.Redirect(w, r, here+"?rules=1", http.StatusSeeOther)
+		return
 	}
 	questions, err := s.store.Questions(r.Context(), a.ID)
 	if err != nil {
@@ -524,7 +553,7 @@ func (s *Server) startAttempt(w http.ResponseWriter, r *http.Request, user *auth
 		s.failErr(w, r, err)
 		return
 	}
-	http.Redirect(w, r, here, http.StatusSeeOther)
+	http.Redirect(w, r, exam, http.StatusSeeOther)
 }
 
 // loadAttempt loads the student's own attempt from the path.

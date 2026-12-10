@@ -86,10 +86,29 @@ func TestCameraSoundAndScreenMonitoring(t *testing.T) {
 		t.Fatal("an exam without monitoring asks for the camera")
 	}
 
-	h.do(&amina, "POST", "/take/"+id+"/start", url.Values{"agree": {"on"}})
-	_, body, _ = h.do(&amina, "GET", "/take/"+id, nil)
+	_, _, loc := h.do(&amina, "POST", "/take/"+id+"/start", url.Values{"agree": {"on"}})
+	if loc != "/take/"+id+"?shared=1" {
+		t.Fatalf("start went to %q, want the exam with sharing", loc)
+	}
+	_, body, _ = h.do(&amina, "GET", "/take/"+id+"?shared=1", nil)
 	mustContain(t, "exam page", body, `data-proctor data-monitored="false"`, "Share and continue")
 	attempt := attemptID(body)
+
+	// Coming back to it (a reload, or from My exams): the start page again,
+	// to share before continuing, without the rules to tick.
+	_, body, _ = h.do(&amina, "GET", "/take/"+id, nil)
+	mustContain(t, "continue page", body, "In progress", "Share your camera, microphone and screen again",
+		"data-proctor-check", "disabled data-proctor-gate>Continue exam", "Before you continue", "/static/proctor.js")
+	mustNotContain(t, "continue page", body, `name="agree"`, "data-exam")
+	_, _, loc = h.do(&amina, "POST", "/take/"+id+"/start", url.Values{})
+	if loc != "/take/"+id+"?shared=1" {
+		t.Fatalf("continue went to %q, want the exam with sharing", loc)
+	}
+	// An exam without monitoring goes straight back in.
+	_, _, loc = h.do(&amina, "POST", "/take/"+plain+"/start", url.Values{"agree": {"on"}})
+	expect(t, "plain start", len(loc), len("/take/"+plain))
+	_, body, _ = h.do(&amina, "GET", "/take/"+plain, nil)
+	mustContain(t, "plain exam, back again", body, "data-exam")
 	ping := func(path string) int { code, _ := h.post(&amina, path, "application/json", nil); return code }
 
 	// Monitoring alerts only on monitored exams, and only known ones.
@@ -162,7 +181,7 @@ func TestCameraSoundAndScreenMonitoring(t *testing.T) {
 	expect(t, "screen after", video("screen", "noise", webm), 204)
 	expect(t, "screen stopped", ping("/attempts/"+attempt+"/ping?event=screen_off"), 204)
 
-	_, body, _ = h.do(&amina, "GET", "/take/"+id, nil)
+	_, body, _ = h.do(&amina, "GET", "/take/"+id+"?shared=1", nil)
 	mustContain(t, "exam page after sharing", body, `data-monitored="true"`)
 
 	_, body, _ = h.do(&teacher, "GET", "/monitor/"+id+"/live", nil)
@@ -208,7 +227,7 @@ func TestCameraSoundAndScreenMonitoring(t *testing.T) {
 		t.Fatalf("evidence refresh: %s", live)
 	}
 	// One recording erased; "delete all" waits until they've finished.
-	_, _, loc := h.do(&teacher, "POST", strings.Replace(sound, "/recordings/", "/evidence/recording/", 1)+"/delete", url.Values{})
+	_, _, loc = h.do(&teacher, "POST", strings.Replace(sound, "/recordings/", "/evidence/recording/", 1)+"/delete", url.Values{})
 	mustContain(t, "recording deleted", loc, "Clip+deleted")
 	_, _, loc = h.do(&other, "POST", "/evidence/photo/1/delete", url.Values{})
 	_, live, _ = h.do(&teacher, "GET", "/monitor/"+id+"/students/"+attempt+"/live", nil)
@@ -330,7 +349,7 @@ func TestEvidenceGoesWithTheScores(t *testing.T) {
 	var attempts []string
 	for _, st := range []*auth.User{&amina, &tobi} {
 		h.do(st, "POST", "/take/"+id+"/start", url.Values{"agree": {"on"}})
-		_, body, _ := h.do(st, "GET", "/take/"+id, nil)
+		_, body, _ := h.do(st, "GET", "/take/"+id+"?shared=1", nil)
 		at := attemptID(body)
 		attempts = append(attempts, at)
 		h.post(st, "/attempts/"+at+"/ping?event=noise", "application/json", nil)

@@ -134,7 +134,9 @@
         }
         // Hand the shared camera, microphone and screen to the exam page.
         window.amsShared = shared;
-        history.replaceState(null, "", got.res.url);
+        // Without "?shared=1", so a reload comes back to the start page to
+        // share again (a reload stops the sharing).
+        history.replaceState(null, "", got.res.url.split("?")[0]);
         document.title = doc.title;
         var body = document.importNode(doc.body, true);
         document.body.replaceWith(body);
@@ -401,12 +403,11 @@
   window.amsShared = null;
   if (handed && live(handed.media, "video") && live(handed.media, "audio") && live(handed.screen, "video")) {
     start(handed);
-  } else if (firstTime) {
-    // Before writing anything, everything must be on.
-    gate.hidden = false;
   } else {
-    // Back after a reload or a crash: keep writing, but sharing has stopped.
-    banner.hidden = false;
-    event("screen_off");
+    // Everything must be on to see the questions: first time, or back
+    // without sharing on the start page (an ordinary start, or the address
+    // typed in).
+    gate.hidden = false;
+    if (!firstTime) event("screen_off");
   }
 })();
