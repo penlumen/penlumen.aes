@@ -19,7 +19,7 @@ Exams works **on its own** (it keeps its own students, staff, classes and
 terms) or **connected to [Penlumen School](https://github.com/penlumen/penlumen.sms)**. When connected, people
 sign in through the school portal, Exams copies the school's people and
 classes from it, and sends scores to its report cards.
-[`sms/docs/integrations.md`](https://github.com/penlumen/penlumen.sms/blob/master/docs/integrations.md) is the contract.
+[`sms/docs/integrations.md`](https://github.com/penlumen/penlumen.sms/blob/HEAD/docs/integrations.md) is the contract.
 
 ---
 
@@ -398,7 +398,7 @@ AES_TEST_DATABASE_URL=postgres://ams:ams@localhost:5433/penlumen_ams?sslmode=dis
 ```
 
 **CI and releases:** every push runs formatting, `go vet` and the tests on
-Postgres. Every push to `master` that passes becomes a release with Windows
+Postgres. Every change that passes the tests becomes a release with Windows
 and Linux builds and `SHA256SUMS`. Schools get it from **Settings › Updates**.
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -412,6 +412,6 @@ go down.
 
 ## Status and plan
 
-In use. Released continuously from `master`; each release's notes are its
-commit message. New work is tracked in the repository's issues and pull
+In use. Released continuously; each release's notes describe its change.
+New work is tracked in the repository's issues and pull
 requests.
